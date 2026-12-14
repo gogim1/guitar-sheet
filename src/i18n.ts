@@ -72,8 +72,8 @@ const en = {
     clearMeasure: 'Clear bar',
     undo: 'Undo',
     undoTitle: 'Undo (Ctrl+Z)',
-    redo: 'Redo',
-    redoTitle: 'Redo (Ctrl+Shift+Z)',
+    clear: 'Clear',
+    clearTitle: 'Clear the score (undo can restore it)',
   },
 
   keypad: {
@@ -249,8 +249,8 @@ const zh: Dict = {
     clearMeasure: '清空小节',
     undo: '撤销',
     undoTitle: '撤销 Ctrl+Z',
-    redo: '重做',
-    redoTitle: '重做 Ctrl+Shift+Z',
+    clear: '清空',
+    clearTitle: '清空谱面（撤销可恢复）',
   },
 
   keypad: {

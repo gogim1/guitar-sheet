@@ -109,7 +109,6 @@ export default function App() {
   const [score, setScore] = useState<Score>(initialScore);
   const scoreRef = useRef(score);
   const pastRef = useRef<Score[]>([]);
-  const futureRef = useRef<Score[]>([]);
 
   const [cursor, setCursor] = useState<Cursor>({ m: 0, c: 0, s: 6 });
   const [duration, setDuration] = useState<Duration>(8);
@@ -146,7 +145,6 @@ export default function App() {
     if (record) {
       pastRef.current.push(scoreRef.current);
       if (pastRef.current.length > 150) pastRef.current.shift();
-      futureRef.current = [];
     }
     scoreRef.current = next;
     setScore(next);
@@ -159,17 +157,16 @@ export default function App() {
   function undo() {
     const prev = pastRef.current.pop();
     if (!prev) return;
-    futureRef.current.push(scoreRef.current);
     scoreRef.current = prev;
     setScore(prev);
   }
 
-  function redo() {
-    const next = futureRef.current.pop();
-    if (!next) return;
-    pastRef.current.push(scoreRef.current);
-    scoreRef.current = next;
-    setScore(next);
+  /** Clear the score back to empty; the previous state stays on the undo stack. */
+  function clearScore() {
+    apply(defaultScore());
+    setDslText('');
+    setDslErrors([]);
+    setCursor({ m: 0, c: 0, s: 6 });
   }
 
   function showToast(message: string) {
@@ -625,15 +622,9 @@ export default function App() {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
 
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 'z') {
+    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
       e.preventDefault();
-      if (e.shiftKey) redo();
-      else undo();
-      return;
-    }
-    if (mod && e.key.toLowerCase() === 'y') {
-      e.preventDefault();
-      redo();
+      undo();
       return;
     }
     if (mod || e.altKey) return;
@@ -916,8 +907,8 @@ export default function App() {
               <button type="button" className="tool-btn" onClick={undo} title={t.toolbar.undoTitle}>
                 {t.toolbar.undo}
               </button>
-              <button type="button" className="tool-btn" onClick={redo} title={t.toolbar.redoTitle}>
-                {t.toolbar.redo}
+              <button type="button" className="tool-btn" onClick={clearScore} title={t.toolbar.clearTitle}>
+                {t.toolbar.clear}
               </button>
             </div>
           </div>

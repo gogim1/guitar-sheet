@@ -53,7 +53,7 @@ The repo ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
 | `/` `\` | Slide up / down |
 | `b` `v` `*` | Bend / vibrato / natural harmonic |
 | `a` | Arpeggio (rolled chord, wavy arrow left of the column) |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
+| `Ctrl+Z` | Undo (the Clear button resets the score to empty) |
 
 Techniques are also available as toolbar buttons. Click another string in the same column to build a chord. The **Chord diagrams** panel puts a grid above the column at the cursor: type a name and the six frets (low E → high e, `x` for muted), then **Add chord**. Base fret is detected automatically.
 
