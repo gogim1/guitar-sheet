@@ -12,7 +12,7 @@ function audioContext(): AudioContext {
   return ctx;
 }
 
-/** Karplus-Strong 拨弦合成，按音高缓存波形 */
+/** Karplus-Strong plucked-string synthesis, cached per pitch. */
 function pluckBuffer(ac: AudioContext, midi: number): AudioBuffer {
   const key = `${midi}@${ac.sampleRate}`;
   const cached = bufferCache.get(key);
@@ -36,7 +36,7 @@ function pluckBuffer(ac: AudioContext, midi: number): AudioBuffer {
     ring[idx] = decay * 0.5 * (ring[idx] + next);
   }
 
-  // 尾部淡出，避免爆音
+  // Fade out the tail to avoid clicks.
   const fade = Math.floor(ac.sampleRate * 0.15);
   for (let i = 0; i < fade && i < length; i += 1) {
     data[length - 1 - i] *= i / fade;
@@ -51,7 +51,7 @@ export interface Playback {
   durationMs: number;
 }
 
-/** 从指定小节开始播放整首谱 */
+/** Play the score from the given measure. */
 export function playScore(score: Score, startMeasure: number, onEnd?: () => void): Playback {
   const ac = audioContext();
   void ac.resume();
@@ -99,7 +99,7 @@ export function playScore(score: Score, startMeasure: number, onEnd?: () => void
         try {
           src.stop();
         } catch {
-          /* 已停止 */
+          /* already stopped */
         }
       }
       master.disconnect();

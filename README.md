@@ -1,59 +1,62 @@
-# 吉他指弹谱 · Guitar Sheet
+# Guitar Tab Sheet
 
-在浏览器里书写、编辑、导出纯六线谱(Guitar Pro「TAB only」风格)的静态网页应用。
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-- 六线谱 + 品位数字,数字下方用**符干与横梁**表示节奏(八分/十六分/三十二分、附点)
-- 每行 4 小节、两端对齐,小节号、TAB 记号、调弦与速度标记
-- 单音、和弦/双音叠放,击弦、勾弦、滑音、连音线、揉弦、推弦、泛音、幽灵音、闷音
-- 点击格子放光标,键盘直接输品;文本 DSL 双向导入导出
-- 导出 PNG(2x/3x/4x,白底,自动高度),并把 DSL 文本内嵌进 PNG 元信息,可原样还原
-- 本地自动保存、URL 分享链接、WebAudio 试听
+A static web app for writing and editing pure guitar tablature (Guitar Pro "TAB only" style) in the browser.
 
-技术栈:Vite + React + TypeScript,自研 SVG 渲染器(无第三方谱面库)。
+- Six-line tab with fret numbers; rhythm is drawn as stems and beams below the numbers (eighth / sixteenth / thirty-second, dotted)
+- 4 measures per system, justified; measure numbers, TAB clef, tuning and tempo marks
+- Single notes, chords/dyads, hammer-ons, pull-offs, slides, ties, vibrato, bends, harmonics, ghost and dead notes
+- Click a cell to place the cursor and type frets on the keyboard; the text DSL round-trips both ways
+- Export PNG (2x/3x/4x, white background, automatic height) with the DSL embedded in the PNG metadata
+- Autosave to localStorage, shareable URL, WebAudio preview
+- UI available in English and Chinese, switchable at runtime
 
-## 本地开发
+Tech: Vite + React + TypeScript with a custom SVG renderer (no third-party notation library).
+
+## Local development
 
 ```bash
 npm install
 npm run dev
 ```
 
-## 构建与部署到 GitHub Pages
+## Build & deploy to GitHub Pages
 
 ```bash
-npm run build   # 输出到 dist/
+npm run build   # outputs to dist/
 ```
 
-仓库自带 [.github/workflows/deploy.yml](.github/workflows/deploy.yml):
+The repo ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml):
 
-1. 推送到 GitHub 的 `main` 分支
-2. 仓库 Settings → Pages → Build and deployment → Source 选择 **GitHub Actions**
-3. Actions 会自动构建并发布,地址形如 `https://<user>.github.io/<repo>/`
+1. Push to the `main` branch
+2. In the repository: Settings → Pages → Build and deployment → Source, choose **GitHub Actions**
+3. The workflow builds and publishes automatically, at `https://<user>.github.io/<repo>/`
 
-`vite.config.ts` 中的 `base: './'` 让产物可以部署在任意子路径下。
+`base: './'` in `vite.config.ts` lets the build run from any sub-path.
 
-## 编辑方式
+## Editing
 
-| 操作 | 说明 |
+| Action | Description |
 | --- | --- |
-| 点击谱面 | 放置光标(同时选中弦) |
-| `0-9` | 输入品位,快速连按两位可输入 10 以上 |
-| `←/→` | 移动列,`↑/↓` 换弦 |
-| `Enter` | 在光标后插入一列 |
-| `Delete` / `Backspace` | 删除列 / 清除当前弦的音 |
-| `[` `]` | 调整时值,`.` 切换附点 |
-| `x` | 闷音 |
-| `h` `p` `t` | 击弦 / 勾弦 / 连音线(连接下一列同弦音) |
-| `/` `\` | 上滑 / 下滑 |
-| `b` `v` `*` | 推弦 / 揉弦 / 自然泛音 |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | 撤销 / 重做 |
+| Click the score | Place the cursor (and select a string) |
+| `0-9` | Enter a fret; type two digits quickly for 10+ |
+| `←/→` | Move between columns, `↑/↓` change string |
+| `Enter` | Insert a column after the cursor |
+| `Delete` / `Backspace` | Delete the column / clear the note on the current string |
+| `[` `]` | Change duration, `.` toggles dotted |
+| `x` | Dead note |
+| `h` `p` `t` | Hammer-on / pull-off / tie (to the next note on the same string) |
+| `/` `\` | Slide up / down |
+| `b` `v` `*` | Bend / vibrato / natural harmonic |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
 
-技巧记号也可以点工具栏按钮。同一列里点击不同弦即可写出和弦。
+Techniques are also available as toolbar buttons. Click another string in the same column to build a chord.
 
-## DSL 文本格式
+## DSL text format
 
 ```
-title: 指弹练习 No.1
+title: Fingerstyle Study No.1
 artist: Tab Sheet
 tempo: 84
 time: 4/4
@@ -63,23 +66,26 @@ time: 4/4
 | q:5-3+4-2+3-0+2-1+1-0 ... |
 ```
 
-- 列与列用空格分隔,`|` 是小节线
-- 音符写作 `弦号-品`:1 是高音 e 弦,6 是低音 E 弦
-- `1-0+2-1+3-0` 为同一列和弦
-- 时值前缀:`w` 全、`h` 二分、`q` 四分、`e` 八分、`s` 十六、`t` 三十二,加 `.` 为附点;省略前缀时沿用上一列
-- `r` 休止
-- 后缀:`h` 击弦、`p` 勾弦、`/` `\` 滑音、`t` 连音线、`~` 揉弦、`b` 推弦、`*` 自然泛音、`<N>` 人工泛音节点
-- `1-x` 闷音,`1-(5)` 幽灵音
+- Columns are separated by spaces; `|` is a bar line
+- A note is `string-fret`: 1 is the high e string, 6 the low E string
+- `1-0+2-1+3-0` is a chord in a single column
+- Duration prefixes: `w` whole, `h` half, `q` quarter, `e` eighth, `s` sixteenth, `t` thirty-second; add `.` for dotted; omit to keep the previous value
+- `r` rest
+- Suffixes: `h` hammer, `p` pull, `/` `\` slides, `t` tie, `~` vibrato, `b` bend, `*` natural harmonic, `<N>` artificial harmonic node
+- `1-x` dead note, `1-(5)` ghost note
 
-序列化时会把时值写全(每列都带前缀),保证文本与谱面严格往返。
+Serialization always writes the duration prefix, so the text and the score round-trip exactly.
 
-## PNG 元信息
+## PNG metadata
 
-导出的 PNG 在 `IHDR` 之后写入一个 `iTXt` 块,关键字为 `GuitarSheetDSL`,内容为当前谱面的 DSL 文本。
-把这张 PNG 拖回页面「导入」,即可还原成可编辑的谱子;`.json` 与 `.txt` 也可以导入。
+Exported PNGs carry an `iTXt` chunk right after `IHDR`, with the keyword `GuitarSheetDSL` and the current DSL as its value. Drop the PNG back into **Import** to restore an editable score; `.json` and `.txt` files can be imported as well.
 
-## 已知边界
+## Language
 
-- 目前只有标准调弦 EADGBE,单声部
-- 不绘制五线谱符头,节奏仅靠符干/横梁与间距;装饰音、反复记号尚未实现
-- 试听为 Karplus-Strong 合成音,只用于检查节奏与音高
+The UI ships in English and Chinese. On the first visit the interface follows the browser language (falling back to English); afterwards a saved choice in `localStorage` wins. The top-bar language button switches at runtime. All UI strings live in [`src/i18n.ts`](src/i18n.ts); DSL parse errors are language-neutral codes that the UI formats for the active locale.
+
+## Known limitations
+
+- Standard tuning EADGBE only, single voice
+- No staff noteheads; rhythm is conveyed by stems/beams and spacing. Ornaments and repeat signs are not implemented yet
+- Preview audio uses Karplus-Strong synthesis and is only meant for checking rhythm and pitch

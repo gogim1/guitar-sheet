@@ -1,6 +1,6 @@
 /**
- * PNG tEXt 元信息读写：把谱面 DSL 文本嵌进 PNG 里，
- * 这样任何人拿到图片后还能拖回网站还原成可编辑谱子。
+ * PNG text metadata: embed the score DSL into exported images so the tab can
+ * be restored to an editable score later.
  */
 
 const CRC_TABLE = (() => {
@@ -35,19 +35,19 @@ function textChunk(keyword: string, text: string): Uint8Array {
   const encoder = new TextEncoder();
   const keyBytes = encoder.encode(keyword);
   const textBytes = encoder.encode(text);
-  // iTXt: keyword\0 压缩标记 压缩方法 语言标签\0 翻译关键字\0 UTF-8 文本
+  // iTXt layout: keyword\0 compressionFlag compressionMethod languageTag\0 translatedKeyword\0 UTF-8 text
   const data = new Uint8Array(keyBytes.length + 5 + textBytes.length);
   data.set(keyBytes, 0);
   let offset = keyBytes.length;
   data[offset] = 0;
   offset += 1;
-  data[offset] = 0; // 未压缩
+  data[offset] = 0; // not compressed
   offset += 1;
-  data[offset] = 0; // 压缩方法
+  data[offset] = 0; // compression method
   offset += 1;
-  data[offset] = 0; // 空语言标签
+  data[offset] = 0; // empty language tag
   offset += 1;
-  data[offset] = 0; // 空翻译关键字
+  data[offset] = 0; // empty translated keyword
   offset += 1;
   data.set(textBytes, offset);
 
@@ -65,11 +65,11 @@ function textChunk(keyword: string, text: string): Uint8Array {
   return chunk;
 }
 
-/** 在 IHDR 之后插入一个 tEXt 块 */
+/** Insert an iTXt chunk right after IHDR. */
 export function embedPngText(png: ArrayBuffer, keyword: string, text: string): Uint8Array {
   const src = new Uint8Array(png);
   const chunk = textChunk(keyword, text);
-  const insertAt = 8 + 25; // 8 字节签名 + IHDR（4 长度 + 4 类型 + 13 数据 + 4 CRC）
+  const insertAt = 8 + 25; // 8-byte signature + IHDR (4 length + 4 type + 13 data + 4 CRC)
   const out = new Uint8Array(src.length + chunk.length);
   out.set(src.subarray(0, insertAt), 0);
   out.set(chunk, insertAt);
@@ -77,7 +77,7 @@ export function embedPngText(png: ArrayBuffer, keyword: string, text: string): U
   return out;
 }
 
-/** 从 PNG 中读取 tEXt 块，返回 keyword -> text */
+/** Read all tEXt/iTXt chunks as a keyword -> text map. */
 export function extractPngText(png: ArrayBuffer): Map<string, string> {
   const bytes = new Uint8Array(png);
   const result = new Map<string, string>();
@@ -105,9 +105,9 @@ export function extractPngText(png: ArrayBuffer): Map<string, string> {
         let p = zero + 1;
         const compressionFlag = data[p];
         p += 2;
-        while (p < data.length && data[p] !== 0) p += 1; // 语言标签
+        while (p < data.length && data[p] !== 0) p += 1; // language tag
         p += 1;
-        while (p < data.length && data[p] !== 0) p += 1; // 翻译关键字
+        while (p < data.length && data[p] !== 0) p += 1; // translated keyword
         p += 1;
         if (compressionFlag === 0 && p <= data.length) {
           result.set(keyword, decoder.decode(data.subarray(p)));

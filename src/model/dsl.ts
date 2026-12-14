@@ -4,7 +4,7 @@ import { uid } from './score';
 const DUR_TOKENS: Record<Duration, string> = { 1: 'w', 2: 'h', 4: 'q', 8: 'e', 16: 's', 32: 't' };
 const TOKEN_TO_DUR: Record<string, Duration> = { w: 1, h: 2, q: 4, e: 8, s: 16, t: 32 };
 
-/* ----------------------------- 序列化 ----------------------------- */
+/* ------------------------------ Serialize ------------------------------ */
 
 function linkChar(link?: LinkType): string {
   switch (link) {
@@ -53,11 +53,19 @@ export function serializeScore(score: Score): string {
   return lines.join('\n');
 }
 
-/* ------------------------------ 解析 ------------------------------ */
+/* -------------------------------- Parse -------------------------------- */
+
+export type ParseErrorCode = 'duration' | 'note' | 'tempo' | 'time';
+
+/** Language-neutral parse issue; the UI formats it for the active locale. */
+export interface ParseError {
+  code: ParseErrorCode;
+  detail: string;
+}
 
 export interface ParseResult {
   score: Score;
-  errors: string[];
+  errors: ParseError[];
 }
 
 const NOTE_RE = /^([1-6])-(x|\((\d+)\)|\d+)((?:h|p|t|b|~|\/|\\|\*|<[^>]*>)*)$/;
@@ -108,7 +116,7 @@ function parseNoteToken(tok: string): Note | null {
   return { string, fret, tech: Object.keys(tech).length > 0 ? tech : undefined };
 }
 
-function parseColumnToken(tok: string, lastDuration: Duration, errors: string[]): Column | null {
+function parseColumnToken(tok: string, lastDuration: Duration, errors: ParseError[]): Column | null {
   let duration = lastDuration;
   let dotted = false;
   let body = tok;
@@ -118,7 +126,7 @@ function parseColumnToken(tok: string, lastDuration: Duration, errors: string[])
     const durTok = tok.slice(0, colon);
     const m = /^([whqest])(\.)?$/.exec(durTok);
     if (!m) {
-      errors.push(`无法识别的时值：${tok}`);
+      errors.push({ code: 'duration', detail: tok });
       return null;
     }
     duration = TOKEN_TO_DUR[m[1]];
@@ -135,7 +143,7 @@ function parseColumnToken(tok: string, lastDuration: Duration, errors: string[])
     if (!part) continue;
     const n = parseNoteToken(part);
     if (!n) {
-      errors.push(`无法识别音符：${part}`);
+      errors.push({ code: 'note', detail: part });
       continue;
     }
     if (!notes.some((x) => x.string === n.string)) notes.push(n);
@@ -146,7 +154,7 @@ function parseColumnToken(tok: string, lastDuration: Duration, errors: string[])
 }
 
 export function parseDsl(text: string): ParseResult {
-  const errors: string[] = [];
+  const errors: ParseError[] = [];
   const score: Score = {
     version: 1,
     title: '',
@@ -171,17 +179,17 @@ export function parseDsl(text: string): ParseResult {
       else if (key === 'tempo') {
         const n = Number(val);
         if (Number.isFinite(n) && n > 0) score.tempo = n;
-        else errors.push(`tempo 无效：${val}`);
+        else errors.push({ code: 'tempo', detail: val });
       } else if (key === 'time') {
         const tm = /^(\d+)\s*\/\s*(\d+)$/.exec(val);
         if (tm) {
           score.timeNum = Number(tm[1]);
           score.timeDen = Number(tm[2]);
         } else {
-          errors.push(`time 无效：${val}`);
+          errors.push({ code: 'time', detail: val });
         }
       }
-      // tuning 目前固定标准调弦，读到后忽略
+      // "tuning" is accepted for forward compatibility but always ignored (standard tuning only)
       continue;
     }
 
@@ -198,7 +206,8 @@ export function parseDsl(text: string): ParseResult {
 
   for (const tok of bodyTokens) {
     if (tok === '|') {
-      // 小节线只在当前小节有内容时收尾，避免每行开头的 | 产生空小节
+      // Only close a measure when it has content, so a leading "|" on each line
+      // does not produce empty measures.
       if (current.length > 0) pushMeasure();
       continue;
     }

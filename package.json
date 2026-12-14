@@ -1,5 +1,6 @@
 {
   "name": "guitar-sheet",
+  "description": "Browser-based guitar tablature editor with PNG export and text round-trip.",
   "private": true,
   "version": "0.1.0",
   "type": "module",

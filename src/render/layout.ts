@@ -10,7 +10,7 @@ export const MEASURE_PAD = 14;
 export const SYSTEM_SPACING = 124;
 export const STEM_SPACE = 26;
 
-/** 不同时值对应的基础列宽（写谱时的自然宽度） */
+/** Natural column width for each duration when writing by hand. */
 const BASE_WIDTH: Record<Duration, number> = { 1: 74, 2: 50, 4: 34, 8: 25, 16: 18, 32: 15 };
 
 export function durUnits(duration: Duration, dotted?: boolean): number {
@@ -37,7 +37,7 @@ export function measureNaturalWidth(m: Measure): number {
 
 export interface ColumnLayout {
   index: number;
-  /** 列中心 x */
+  /** Column center x */
   x: number;
   width: number;
 }
@@ -51,9 +51,9 @@ export interface MeasureLayout {
 
 export interface SystemLayout {
   index: number;
-  /** 五线谱区左边界（TAB 记号处） */
+  /** Left edge of the staff area (at the TAB clef) */
   x: number;
-  /** 谱表顶部 y */
+  /** Top y of the staff */
   y: number;
   width: number;
   measures: MeasureLayout[];
@@ -83,7 +83,7 @@ export function layoutScore(score: Score, opts: LayoutOptions = {}): ScoreLayout
 
   for (let start = 0; start < score.measures.length; start += perRow) {
     const slice = score.measures.slice(start, start + perRow);
-    // 每行等宽小节，保证和参考谱一样两端对齐、小节线等距
+    // Equal-width measures per system, so the page is justified like the reference tab.
     const targetWidth = avail / slice.length;
     const y = headerHeight + si * SYSTEM_SPACING;
 
@@ -118,7 +118,7 @@ export interface StemGroup {
   beams: number;
 }
 
-/** 计算符干/横梁分组：按拍号分组，短于四分音符的列连梁 */
+/** Group stems/beams by beat: columns shorter than a quarter note are beamed together. */
 export function stemGroups(measure: Measure, beatUnit: number): StemGroup[] {
   const groups: StemGroup[] = [];
   let start = 0;

@@ -39,7 +39,7 @@ function noteY(stringNo: number, staffTop: number): number {
   return staffTop + (stringNo - 1) * LINE_GAP;
 }
 
-/** 符干 + 横梁层（参考 Guitar Pro TAB-only 的节奏写法） */
+/** Stems + beams (Guitar Pro style TAB-only rhythm notation). */
 function RhythmLayer({ score, system }: { score: Score; system: SystemLayout }) {
   const staffBottom = system.y + STAFF_HEIGHT;
   const beamY = staffBottom + STEM_SPACE;
@@ -108,7 +108,7 @@ function RhythmLayer({ score, system }: { score: Score; system: SystemLayout }) 
   return <g className="rhythm-layer">{nodes}</g>;
 }
 
-/** 音符间的连接记号：击弦/勾弦/滑音/连音线 */
+/** Links between notes: hammer-on, pull-off, slides and ties. */
 function LinkLayer({ score, system }: { score: Score; system: SystemLayout }) {
   const nodes: React.ReactNode[] = [];
   for (const ml of system.measures) {
@@ -329,7 +329,7 @@ export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: T
       xmlns="http://www.w3.org/2000/svg"
       viewBox={`0 0 ${layout.width} ${layout.height}`}
       role="img"
-      aria-label="吉他六线谱"
+      aria-label="Guitar tablature"
       tabIndex={0}
     >
       <rect x={0} y={0} width={layout.width} height={layout.height} fill="#ffffff" />
@@ -342,7 +342,7 @@ export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: T
         const lastSystem = system.index === layout.systems.length - 1;
         return (
           <g key={`sys-${system.index}`}>
-            {/* 谱线 */}
+            {/* Staff lines */}
             {Array.from({ length: 6 }, (_, i) => (
               <line
                 key={`line-${i}`}
@@ -355,7 +355,7 @@ export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: T
               />
             ))}
 
-            {/* TAB 记号 */}
+            {/* TAB clef */}
             <rect x={MARGIN_X} y={staffTop - 6} width={30} height={STAFF_HEIGHT + 12} rx={4} fill="#ffffff" stroke={INK} strokeWidth={1} />
             <text
               x={MARGIN_X + 15}
@@ -370,7 +370,7 @@ export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: T
               TAB
             </text>
 
-            {/* 小节号与纵向小节线 */}
+            {/* Measure numbers and barlines */}
             {system.measures.map((ml) => {
               const isFirstInSystem = system.measures[0].index === ml.index;
               const isLastMeasure = ml.index === score.measures.length - 1;
@@ -398,7 +398,7 @@ export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: T
             <LinkLayer score={score} system={system} />
             <NoteLayer score={score} system={system} />
 
-            {/* 光标 */}
+            {/* Cursor */}
             {cursor && cursorCol && cursorSystem === system ? (
               <rect
                 x={cursorCol.x - cursorCol.width / 2 + 1}
@@ -415,7 +415,7 @@ export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: T
               />
             ) : null}
 
-            {/* 点击热区 */}
+            {/* Click targets */}
             {system.measures.map((ml) => {
               const measure = score.measures[ml.index];
               if (!measure) return null;

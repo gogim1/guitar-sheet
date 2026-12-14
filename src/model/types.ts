@@ -2,7 +2,7 @@ export type Duration = 1 | 2 | 4 | 8 | 16 | 32;
 
 export type LinkType = 'hammer' | 'pull' | 'slideUp' | 'slideDown' | 'tie';
 
-/** 单个音上的演奏技巧。link 表示与下一列同弦音之间的连接关系 */
+/** Playing technique on a single note. `link` connects it to the next note on the same string. */
 export interface NoteTech {
   vibrato?: boolean;
   bend?: boolean;
@@ -13,7 +13,7 @@ export interface NoteTech {
 }
 
 export interface Note {
-  /** 1 = 高音 e 弦 ... 6 = 低音 E 弦 */
+  /** 1 = high e string ... 6 = low E string */
   string: number;
   fret: number | 'x';
   tech?: NoteTech;
@@ -42,10 +42,10 @@ export interface Score {
 }
 
 export interface Cursor {
-  /** 小节下标 */
+  /** Measure index */
   m: number;
-  /** 列下标 */
+  /** Column index */
   c: number;
-  /** 弦号 1..6 */
+  /** String number 1..6 */
   s: number;
 }

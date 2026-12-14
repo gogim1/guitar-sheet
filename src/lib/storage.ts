@@ -24,7 +24,7 @@ export function saveScore(score: Score): void {
   try {
     localStorage.setItem(SCORE_KEY, JSON.stringify(score));
   } catch {
-    /* 隐私模式等场景下忽略 */
+    /* Ignore failures such as private browsing. */
   }
 }
 
@@ -46,7 +46,7 @@ function b64urlDecode(text: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-/** 分享链接：把 DSL 文本编码进 hash */
+/** Share link: the DSL is base64url-encoded into the URL hash. */
 export function shareUrl(score: Score): string {
   const url = new URL(window.location.href);
   url.hash = `d=${b64urlEncode(serializeScore(score))}`;

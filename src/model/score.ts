@@ -2,7 +2,7 @@ import type { Column, Duration, Measure, Score } from './types';
 
 export const STRING_LABELS = ['e', 'B', 'G', 'D', 'A', 'E'];
 
-/** 各弦空弦的 MIDI 音高：1 弦 e4 ... 6 弦 E2 */
+/** Open-string MIDI pitches: string 1 (high e4) ... string 6 (low E2) */
 export const OPEN_MIDI = [64, 59, 55, 50, 45, 40];
 
 let seq = 0;
@@ -19,7 +19,7 @@ export function emptyMeasure(columns: Column[] = []): Measure {
   return { id: uid(), columns };
 }
 
-/** 按拍号生成一小节休止列，时值取 duration */
+/** Build a full measure of rests for the given time signature. */
 export function restMeasure(timeNum: number, timeDen: number, duration: Duration = 8, dotted = false): Measure {
   const total = timeNum * (4 / timeDen);
   const unit = (4 / duration) * (dotted ? 1.5 : 1);
@@ -39,9 +39,9 @@ export function defaultScore(): Score {
   };
 }
 
-/** 示例曲谱：一段简单的指弹琶音练习 */
-export const SAMPLE_DSL = `# 示例谱 —— 可以直接粘贴到下面的文本框里修改
-title: 指弹练习 No.1
+/** Sample score: a short fingerstyle arpeggio study. */
+export const SAMPLE_DSL = `# Sample score — paste it into the text box below and tweak
+title: Fingerstyle Study No.1
 artist: Tab Sheet
 tempo: 84
 time: 4/4

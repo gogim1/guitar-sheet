@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Cursor, Duration, LinkType, Note, Score } from './model/types';
 import { defaultScore, restMeasure, SAMPLE_DSL, uid } from './model/score';
-import { parseDsl, serializeScore } from './model/dsl';
+import { parseDsl, serializeScore, type ParseError } from './model/dsl';
 import { layoutScore } from './render/layout';
 import TabSvg from './render/TabSvg';
 import { downloadBlob, safeFilename, svgToPngBlob } from './lib/png';
 import { dslFromPng } from './lib/pngMeta';
 import { isScore, loadFromHash, loadSaved, saveScore, shareUrl } from './lib/storage';
 import { playScore, type Playback } from './lib/audio';
+import { fill, formatParseError, loadLang, messages, saveLang, type Lang } from './i18n';
 
 const DURATION_ORDER: Duration[] = [32, 16, 8, 4, 2, 1];
-const DURATION_LABEL: Record<Duration, string> = { 1: '全', 2: '二分', 4: '四分', 8: '八分', 16: '十六', 32: '三二' };
 const TIME_OPTIONS = ['4/4', '3/4', '2/4', '6/8', '12/8', '5/4'];
 
 function initialScore(): Score {
@@ -31,7 +31,15 @@ function normalizeScore(input: Score): Score {
   };
 }
 
+/** Render a help string, turning `backtick` segments into <code>. */
+function rich(text: string): React.ReactNode[] {
+  return text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : <span key={i}>{part}</span>));
+}
+
 export default function App() {
+  const [lang, setLang] = useState<Lang>(loadLang);
+  const t = messages(lang);
+
   const [score, setScore] = useState<Score>(initialScore);
   const scoreRef = useRef(score);
   const pastRef = useRef<Score[]>([]);
@@ -46,7 +54,7 @@ export default function App() {
   });
   const [pngScale, setPngScale] = useState(2);
   const [dslText, setDslText] = useState('');
-  const [dslErrors, setDslErrors] = useState<string[]>([]);
+  const [dslErrors, setDslErrors] = useState<ParseError[]>([]);
   const [playing, setPlaying] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -60,7 +68,7 @@ export default function App() {
   const layout = useMemo(() => layoutScore(score, { measuresPerRow }), [score, measuresPerRow]);
   const noteAtCursor = score.measures[cursor.m]?.columns[cursor.c]?.notes.find((n) => n.string === cursor.s);
 
-  /* ------------------------------ 历史与状态 ------------------------------ */
+  /* ----------------------------- History & state ----------------------------- */
 
   function apply(next: Score, record = true) {
     if (next === scoreRef.current) return;
@@ -111,7 +119,7 @@ export default function App() {
     if (m !== cursor.m || c !== cursor.c || s !== cursor.s) setCursor({ m, c, s });
   }, [score, cursor]);
 
-  // 光标所在列的时值同步回工具栏
+  // Keep the toolbar duration in sync with the column under the cursor.
   useEffect(() => {
     const col = score.measures[cursor.m]?.columns[cursor.c];
     if (!col) return;
@@ -120,8 +128,15 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cursor.m, cursor.c, score]);
 
+  // Persist the language choice and mirror it onto the document.
   useEffect(() => {
-    // 从分享链接载入后清掉 hash，避免后续编辑被旧 hash 覆盖
+    saveLang(lang);
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.title = t.documentTitle;
+  }, [lang, t]);
+
+  useEffect(() => {
+    // Drop the hash after loading a share link so later edits are not overwritten.
     if (window.location.hash.startsWith('#d=')) {
       history.replaceState(null, '', window.location.pathname + window.location.search);
     }
@@ -138,7 +153,7 @@ export default function App() {
 
   useEffect(() => () => playbackRef.current?.stop(), []);
 
-  /* -------------------------------- 音符编辑 -------------------------------- */
+  /* ------------------------------- Note editing ------------------------------- */
 
   function setNoteAt(at: Cursor, fret: number | 'x') {
     edit((sc) => {
@@ -226,7 +241,7 @@ export default function App() {
     apply({ ...scoreRef.current, measures });
   }
 
-  /* ------------------------------- 列与小节 ------------------------------- */
+  /* ------------------------------ Columns & bars ------------------------------ */
 
   function setColumnDuration(next: Duration, nextDotted = dotted) {
     setDuration(next);
@@ -295,7 +310,7 @@ export default function App() {
     apply({ ...scoreRef.current, ...patch }, false);
   }
 
-  /* -------------------------------- 光标移动 -------------------------------- */
+  /* -------------------------------- Cursor move -------------------------------- */
 
   function moveCursor(dc: number, ds: number) {
     let { m, c, s } = cursor;
@@ -356,14 +371,14 @@ export default function App() {
     }
   }
 
-  /* -------------------------------- 文本往返 -------------------------------- */
+  /* -------------------------------- Text round-trip -------------------------------- */
 
   function applyDsl(text: string): boolean {
     const result = parseDsl(text);
     setDslText(text);
     if (result.errors.length > 0) {
       setDslErrors(result.errors);
-      showToast(`解析失败：${result.errors[0]}`);
+      showToast(fill(t.toast.parseFailed, { msg: formatParseError(result.errors[0], t) }));
       return false;
     }
     setDslErrors([]);
@@ -377,7 +392,7 @@ export default function App() {
     setDslErrors([]);
   }
 
-  /* ------------------------------ 导出 / 导入 ------------------------------ */
+  /* ------------------------------- Export / import ------------------------------- */
 
   async function exportPng() {
     const svg = svgRef.current;
@@ -386,15 +401,15 @@ export default function App() {
       const dsl = serializeScore(scoreRef.current);
       const blob = await svgToPngBlob(svg, layout.width, layout.height, pngScale, dsl);
       downloadBlob(blob, `${safeFilename(scoreRef.current.title)}.png`);
-      showToast(`PNG 已导出（${pngScale}x，含谱面文本）`);
+      showToast(fill(t.toast.exported, { scale: pngScale }));
     } catch (err) {
-      showToast(`导出失败：${(err as Error).message}`);
+      showToast(fill(t.toast.exportFailed, { msg: (err as Error).message }));
     }
   }
 
   function downloadText(filename: string, text: string, type: string) {
     downloadBlob(new Blob([text], { type }), filename);
-    showToast(`已下载 ${filename}`);
+    showToast(fill(t.toast.downloaded, { name: filename }));
   }
 
   async function handleFiles(files: FileList | null) {
@@ -404,27 +419,27 @@ export default function App() {
       if (file.name.toLowerCase().endsWith('.png')) {
         const dsl = dslFromPng(await file.arrayBuffer());
         if (!dsl) {
-          showToast('这张 PNG 里没有内嵌的谱面文本');
+          showToast(t.toast.pngNoMeta);
           return;
         }
-        if (applyDsl(dsl)) showToast('已从 PNG 元信息还原谱面');
+        if (applyDsl(dsl)) showToast(t.toast.restoredPng);
         return;
       }
       const text = await file.text();
       if (file.name.toLowerCase().endsWith('.json')) {
         const parsed: unknown = JSON.parse(text);
         if (!isScore(parsed)) {
-          showToast('JSON 不是有效的谱面文件');
+          showToast(t.toast.invalidJson);
           return;
         }
         apply(normalizeScore(parsed));
         setCursor({ m: 0, c: 0, s: 6 });
-        showToast('已载入 JSON 谱面');
+        showToast(t.toast.loadedJson);
         return;
       }
-      if (applyDsl(text)) showToast('已从文本载入谱面');
+      if (applyDsl(text)) showToast(t.toast.loadedText);
     } catch (err) {
-      showToast(`导入失败：${(err as Error).message}`);
+      showToast(fill(t.toast.importFailed, { msg: (err as Error).message }));
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
@@ -435,9 +450,9 @@ export default function App() {
     history.replaceState(null, '', url);
     try {
       await navigator.clipboard.writeText(url);
-      showToast('分享链接已复制');
+      showToast(t.toast.shareCopied);
     } catch {
-      showToast('分享链接已生成，请从地址栏复制');
+      showToast(t.toast.shareManual);
     }
   }
 
@@ -456,7 +471,7 @@ export default function App() {
   }
 
   function newScore() {
-    if (!window.confirm('清空当前谱面并新建？')) return;
+    if (!window.confirm(t.toast.newConfirm)) return;
     const next = defaultScore();
     apply(next);
     setDslText('');
@@ -464,7 +479,7 @@ export default function App() {
     setCursor({ m: 0, c: 0, s: 6 });
   }
 
-  /* -------------------------------- 键盘输入 -------------------------------- */
+  /* -------------------------------- Keyboard input -------------------------------- */
 
   keyHandlerRef.current = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
@@ -580,7 +595,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', listener);
   }, []);
 
-  /* --------------------------------- 渲染 --------------------------------- */
+  /* ---------------------------------- Render ---------------------------------- */
 
   const timeValue = `${score.timeNum}/${score.timeDen}`;
   const timeChoices = TIME_OPTIONS.includes(timeValue) ? TIME_OPTIONS : [timeValue, ...TIME_OPTIONS];
@@ -592,13 +607,13 @@ export default function App() {
         <div className="brand">
           <span className="brand-mark">TAB</span>
           <div className="brand-text">
-            <h1>吉他指弹谱</h1>
-            <p>六线谱编写 · PNG 导出 · 文本往返</p>
+            <h1>{t.appTitle}</h1>
+            <p>{t.appSubtitle}</p>
           </div>
         </div>
         <div className="top-actions">
           <label className="btn ghost file-label">
-            导入
+            {t.topbar.import}
             <input
               ref={fileInputRef}
               type="file"
@@ -607,18 +622,27 @@ export default function App() {
             />
           </label>
           <button type="button" className="btn ghost" onClick={() => void onShare()}>
-            分享链接
+            {t.topbar.share}
           </button>
           <button type="button" className="btn ghost" onClick={togglePlay}>
-            {playing ? '停止' : '试听'}
+            {playing ? t.topbar.stop : t.topbar.play}
           </button>
-          <select className="select" value={pngScale} onChange={(e) => setPngScale(Number(e.target.value))} title="PNG 倍率">
+          <select className="select" value={pngScale} onChange={(e) => setPngScale(Number(e.target.value))} title={t.topbar.pngScale}>
             <option value={2}>2x</option>
             <option value={3}>3x</option>
             <option value={4}>4x</option>
           </select>
           <button type="button" className="btn primary" onClick={() => void exportPng()}>
-            导出 PNG
+            {t.topbar.exportPng}
+          </button>
+          <button
+            type="button"
+            className="btn ghost lang-btn"
+            onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}
+            title={t.languageTitle}
+            lang={lang === 'en' ? 'zh-CN' : 'en'}
+          >
+            {t.languageButton}
           </button>
         </div>
       </header>
@@ -627,93 +651,138 @@ export default function App() {
         <main className="stage">
           <div className="toolbar">
             <div className="tool-group">
-              <span className="tool-label">时值</span>
+              <span className="tool-label">{t.toolbar.duration}</span>
               {DURATION_ORDER.map((d) => (
                 <button
                   key={d}
                   type="button"
                   className={`tool-btn ${duration === d ? 'active' : ''}`}
                   onClick={() => setColumnDuration(d, dotted)}
-                  title={DURATION_LABEL[d]}
+                  title={t.durationTitles[d]}
                 >
-                  {DURATION_LABEL[d]}
+                  {t.durations[d]}
                 </button>
               ))}
               <button
                 type="button"
                 className={`tool-btn ${dotted ? 'active' : ''}`}
                 onClick={() => setColumnDuration(duration, !dotted)}
-                title="附点（.）"
+                title={t.toolbar.dottedTitle}
               >
-                ·附点
+                {t.toolbar.dotted}
               </button>
             </div>
 
             <div className="tool-group">
-              <span className="tool-label">技巧</span>
-              <button type="button" className={`tool-btn ${tech?.link === 'hammer' ? 'active' : ''}`} onClick={() => toggleLink('hammer')} title="击弦 h">
-                h 击弦
+              <span className="tool-label">{t.toolbar.techniques}</span>
+              <button
+                type="button"
+                className={`tool-btn ${tech?.link === 'hammer' ? 'active' : ''}`}
+                onClick={() => toggleLink('hammer')}
+                title={t.toolbar.hammerTitle}
+              >
+                {t.toolbar.hammer}
               </button>
-              <button type="button" className={`tool-btn ${tech?.link === 'pull' ? 'active' : ''}`} onClick={() => toggleLink('pull')} title="勾弦 p">
-                p 勾弦
+              <button
+                type="button"
+                className={`tool-btn ${tech?.link === 'pull' ? 'active' : ''}`}
+                onClick={() => toggleLink('pull')}
+                title={t.toolbar.pullTitle}
+              >
+                {t.toolbar.pull}
               </button>
-              <button type="button" className={`tool-btn ${tech?.link === 'slideUp' ? 'active' : ''}`} onClick={() => toggleLink('slideUp')} title="上滑音 /">
-                / 上滑
+              <button
+                type="button"
+                className={`tool-btn ${tech?.link === 'slideUp' ? 'active' : ''}`}
+                onClick={() => toggleLink('slideUp')}
+                title={t.toolbar.slideUpTitle}
+              >
+                {t.toolbar.slideUp}
               </button>
-              <button type="button" className={`tool-btn ${tech?.link === 'slideDown' ? 'active' : ''}`} onClick={() => toggleLink('slideDown')} title="下滑音 \">
-                \ 下滑
+              <button
+                type="button"
+                className={`tool-btn ${tech?.link === 'slideDown' ? 'active' : ''}`}
+                onClick={() => toggleLink('slideDown')}
+                title={t.toolbar.slideDownTitle}
+              >
+                {t.toolbar.slideDown}
               </button>
-              <button type="button" className={`tool-btn ${tech?.link === 'tie' ? 'active' : ''}`} onClick={() => toggleLink('tie')} title="连音线 t">
-                ⌒ 连音
+              <button
+                type="button"
+                className={`tool-btn ${tech?.link === 'tie' ? 'active' : ''}`}
+                onClick={() => toggleLink('tie')}
+                title={t.toolbar.tieTitle}
+              >
+                {t.toolbar.tie}
               </button>
-              <button type="button" className={`tool-btn ${tech?.vibrato ? 'active' : ''}`} onClick={() => toggleFlag('vibrato')} title="揉弦 v">
-                ~ 揉弦
+              <button
+                type="button"
+                className={`tool-btn ${tech?.vibrato ? 'active' : ''}`}
+                onClick={() => toggleFlag('vibrato')}
+                title={t.toolbar.vibratoTitle}
+              >
+                {t.toolbar.vibrato}
               </button>
-              <button type="button" className={`tool-btn ${tech?.bend ? 'active' : ''}`} onClick={() => toggleFlag('bend')} title="推弦 b">
-                b 推弦
+              <button
+                type="button"
+                className={`tool-btn ${tech?.bend ? 'active' : ''}`}
+                onClick={() => toggleFlag('bend')}
+                title={t.toolbar.bendTitle}
+              >
+                {t.toolbar.bend}
               </button>
-              <button type="button" className={`tool-btn ${tech?.harmonic === 'natural' ? 'active' : ''}`} onClick={toggleHarmonic} title="自然泛音 *">
-                ◇ 泛音
+              <button
+                type="button"
+                className={`tool-btn ${tech?.harmonic === 'natural' ? 'active' : ''}`}
+                onClick={toggleHarmonic}
+                title={t.toolbar.harmonicTitle}
+              >
+                {t.toolbar.harmonic}
               </button>
-              <button type="button" className={`tool-btn ${tech?.ghost ? 'active' : ''}`} onClick={toggleGhost} title="幽灵音 ( )">
-                ( ) 幽灵
+              <button
+                type="button"
+                className={`tool-btn ${tech?.ghost ? 'active' : ''}`}
+                onClick={toggleGhost}
+                title={t.toolbar.ghostTitle}
+              >
+                {t.toolbar.ghost}
               </button>
-              <button type="button" className="tool-btn" onClick={() => setNoteAt(cursor, 'x')} title="闷音 x">
-                x 闷音
+              <button type="button" className="tool-btn" onClick={() => setNoteAt(cursor, 'x')} title={t.toolbar.deadTitle}>
+                {t.toolbar.dead}
               </button>
-              <button type="button" className="tool-btn" onClick={clearNote} title="清除该弦的音">
-                清音
+              <button type="button" className="tool-btn" onClick={clearNote} title={t.toolbar.clearNoteTitle}>
+                {t.toolbar.clearNote}
               </button>
             </div>
 
             <div className="tool-group">
-              <span className="tool-label">列 / 小节</span>
-              <button type="button" className="tool-btn" onClick={insertColumnAfter} title="插入列（Enter）">
-                + 列
+              <span className="tool-label">{t.toolbar.groupColumns}</span>
+              <button type="button" className="tool-btn" onClick={insertColumnAfter} title={t.toolbar.insertColumnTitle}>
+                {t.toolbar.insertColumn}
               </button>
-              <button type="button" className="tool-btn" onClick={deleteColumn} title="删除列（Delete）">
-                − 列
+              <button type="button" className="tool-btn" onClick={deleteColumn} title={t.toolbar.deleteColumnTitle}>
+                {t.toolbar.deleteColumn}
               </button>
               <button type="button" className="tool-btn" onClick={addMeasure}>
-                + 小节
+                {t.toolbar.addMeasure}
               </button>
               <button type="button" className="tool-btn" onClick={removeMeasure}>
-                − 小节
+                {t.toolbar.removeMeasure}
               </button>
               <button type="button" className="tool-btn" onClick={clearMeasure}>
-                清空小节
+                {t.toolbar.clearMeasure}
               </button>
             </div>
 
             <div className="tool-group">
-              <button type="button" className="tool-btn" onClick={undo} title="撤销 Ctrl+Z">
-                撤销
+              <button type="button" className="tool-btn" onClick={undo} title={t.toolbar.undoTitle}>
+                {t.toolbar.undo}
               </button>
-              <button type="button" className="tool-btn" onClick={redo} title="重做 Ctrl+Shift+Z">
-                重做
+              <button type="button" className="tool-btn" onClick={redo} title={t.toolbar.redoTitle}>
+                {t.toolbar.redo}
               </button>
               <button type="button" className="tool-btn" onClick={newScore}>
-                新建
+                {t.toolbar.newScore}
               </button>
             </div>
           </div>
@@ -725,11 +794,11 @@ export default function App() {
           </div>
 
           <div className="keypad">
-            <span className="tool-label">虚拟键盘</span>
+            <span className="tool-label">{t.keypad.label}</span>
             <select className="select" value={cursor.s} onChange={(e) => setCursor({ ...cursor, s: Number(e.target.value) })}>
               {[1, 2, 3, 4, 5, 6].map((s) => (
                 <option key={s} value={s}>
-                  {s} 弦
+                  {fill(t.keypad.stringOption, { n: s })}
                 </option>
               ))}
             </select>
@@ -749,18 +818,18 @@ export default function App() {
 
         <aside className="side">
           <section className="panel">
-            <h2>谱面信息</h2>
+            <h2>{t.info.heading}</h2>
             <label className="field">
-              <span>标题</span>
-              <input value={score.title} onChange={(e) => patchMeta({ title: e.target.value })} placeholder="未命名谱子" />
+              <span>{t.info.title}</span>
+              <input value={score.title} onChange={(e) => patchMeta({ title: e.target.value })} placeholder={t.info.titlePlaceholder} />
             </label>
             <label className="field">
-              <span>作者</span>
-              <input value={score.artist} onChange={(e) => patchMeta({ artist: e.target.value })} placeholder="可选" />
+              <span>{t.info.artist}</span>
+              <input value={score.artist} onChange={(e) => patchMeta({ artist: e.target.value })} placeholder={t.info.artistPlaceholder} />
             </label>
             <div className="field-row">
               <label className="field">
-                <span>速度</span>
+                <span>{t.info.tempo}</span>
                 <input
                   type="number"
                   min={20}
@@ -770,7 +839,7 @@ export default function App() {
                 />
               </label>
               <label className="field">
-                <span>拍号</span>
+                <span>{t.info.time}</span>
                 <select
                   value={timeValue}
                   onChange={(e) => {
@@ -778,98 +847,89 @@ export default function App() {
                     patchMeta({ timeNum: num, timeDen: den });
                   }}
                 >
-                  {timeChoices.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
+                  {timeChoices.map((tv) => (
+                    <option key={tv} value={tv}>
+                      {tv}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="field">
-                <span>每行小节</span>
+                <span>{t.info.barsPerRow}</span>
                 <select value={measuresPerRow} onChange={(e) => setMeasuresPerRow(Number(e.target.value))}>
                   {[2, 3, 4, 5, 6].map((n) => (
                     <option key={n} value={n}>
-                      {n} 小节
+                      {fill(t.info.barsOption, { n })}
                     </option>
                   ))}
                 </select>
               </label>
             </div>
-            <p className="hint">调弦固定为标准调弦 EADGBE；空标题时导出图只有调弦与速度信息。</p>
+            <p className="hint">{t.info.tuningHint}</p>
           </section>
 
           <section className="panel">
-            <h2>文本 / DSL</h2>
+            <h2>{t.dslPanel.heading}</h2>
             <textarea
               className="dsl-text"
               value={dslText}
               onChange={(e) => setDslText(e.target.value)}
               rows={12}
               spellCheck={false}
-              placeholder="从谱面生成，或粘贴文本后应用"
+              placeholder={t.dslPanel.placeholder}
             />
             {dslErrors.length > 0 ? (
               <ul className="error-list">
                 {dslErrors.slice(0, 5).map((err, i) => (
-                  <li key={i}>{err}</li>
+                  <li key={i}>{formatParseError(err, t)}</li>
                 ))}
               </ul>
             ) : null}
             <div className="btn-row">
               <button type="button" className="btn" onClick={() => applyDsl(dslText)}>
-                应用到谱面
+                {t.dslPanel.apply}
               </button>
               <button type="button" className="btn ghost" onClick={refreshDsl}>
-                从谱面生成
+                {t.dslPanel.generate}
               </button>
               <button type="button" className="btn ghost" onClick={() => applyDsl(SAMPLE_DSL)}>
-                示例
+                {t.dslPanel.sample}
               </button>
             </div>
           </section>
 
           <section className="panel">
-            <h2>文件</h2>
+            <h2>{t.files.heading}</h2>
             <div className="btn-row">
               <button type="button" className="btn ghost" onClick={() => downloadText(`${safeFilename(score.title)}.txt`, serializeScore(score), 'text/plain')}>
-                下载 DSL
+                {t.files.downloadDsl}
               </button>
               <button type="button" className="btn ghost" onClick={() => downloadText(`${safeFilename(score.title)}.json`, JSON.stringify(score, null, 2), 'application/json')}>
-                下载 JSON
+                {t.files.downloadJson}
               </button>
               <button type="button" className="btn ghost" onClick={() => fileInputRef.current?.click()}>
-                导入文件
+                {t.files.import}
               </button>
             </div>
-            <p className="hint">导出的 PNG 里内嵌了 DSL 文本：把 PNG 拖回「导入」即可还原成可编辑的谱子。</p>
+            <p className="hint">{t.files.pngHint}</p>
           </section>
 
           <section className="panel">
             <details>
-              <summary>语法与快捷键</summary>
+              <summary>{t.help.summary}</summary>
               <div className="help">
-                <h3>DSL 文本格式</h3>
-                <pre>{`title: 曲名
-artist: 作者
-tempo: 90
-time: 4/4
-
-| q:1-0 e:1-2 e:1-3 e:1-0 |`}</pre>
+                <h3>{t.help.dslHeading}</h3>
+                <pre>{t.help.example}</pre>
                 <ul>
-                  <li><code>6-0</code>：弦号-品（1 是高音 e 弦，6 是低音 E 弦）</li>
-                  <li><code>1-0+2-1+3-0</code>：同一列多个音（和弦）</li>
-                  <li>时值前缀 <code>w h q e s t</code> = 全 / 二分 / 四分 / 八分 / 十六 / 三十二，<code>e.</code> 为附点；省略则沿用上一个</li>
-                  <li><code>r</code> 休止；<code>|</code> 小节线</li>
-                  <li>后缀：<code>h</code> 击弦 <code>p</code> 勾弦 <code>/</code> 上滑 <code>\\</code> 下滑 <code>t</code> 连音线 <code>~</code> 揉弦 <code>b</code> 推弦 <code>*</code> 自然泛音 <code>12&lt;12&gt;</code> 人工泛音</li>
-                  <li><code>1-x</code> 闷音；<code>1-(5)</code> 幽灵音</li>
+                  {t.help.items.map((item, i) => (
+                    <li key={i}>{rich(item)}</li>
+                  ))}
                 </ul>
-                <h3>快捷键</h3>
+                <h3>{t.help.shortcutsHeading}</h3>
                 <ul>
-                  <li><code>0-9</code> 输入品位（连按两位输入 10 以上）</li>
-                  <li><code>←/→/↑/↓</code> 移动光标，<code>Enter</code> 插入列，<code>Delete</code> 删除列</li>
-                  <li><code>x</code> 闷音，<code>h/p/t</code> 击勾连连音，<code>/ \\</code> 滑音，<code>b</code> 推弦，<code>v</code> 揉弦，<code>*</code> 泛音</li>
-                  <li><code>[</code> / <code>]</code> 改时值，<code>.</code> 附点，<code>Ctrl+Z</code> 撤销</li>
+                  {t.help.shortcuts.map((item, i) => (
+                    <li key={i}>{rich(item)}</li>
+                  ))}
                 </ul>
               </div>
             </details>

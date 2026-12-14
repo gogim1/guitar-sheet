@@ -1,6 +1,6 @@
 import { embedPngText, DSL_META_KEY } from './pngMeta';
 
-/** 把页面中的 SVG 渲染成 PNG（白底），并把 DSL 文本写入 PNG 元信息 */
+/** Render the on-page SVG to a white-background PNG and embed the DSL as metadata. */
 export async function svgToPngBlob(
   svg: SVGSVGElement,
   width: number,
@@ -24,7 +24,7 @@ export async function svgToPngBlob(
     img.decoding = 'sync';
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
-      img.onerror = () => reject(new Error('SVG 渲染失败'));
+      img.onerror = () => reject(new Error('Failed to render the SVG'));
       img.src = url;
     });
 
@@ -32,13 +32,13 @@ export async function svgToPngBlob(
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('当前浏览器不支持 Canvas');
+    if (!ctx) throw new Error('This browser does not support Canvas');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
     const png = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG 生成失败'))), 'image/png');
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed to generate the PNG'))), 'image/png');
     });
 
     const withMeta = embedPngText(await png.arrayBuffer(), DSL_META_KEY, dsl);
