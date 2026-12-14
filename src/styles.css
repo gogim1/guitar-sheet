@@ -453,7 +453,11 @@ details.panel.collapsible[open] > summary {
   border: 1px solid #dcd6ca;
   border-radius: 8px;
   padding: 8px;
-  resize: vertical;
+  /* Height follows the text (auto-grow in App), so an empty box stays small. */
+  min-height: 84px;
+  max-height: 60vh;
+  resize: none;
+  overflow-y: auto;
   background: #fdfcf9;
   color: var(--ink);
 }
@@ -572,7 +576,10 @@ details summary {
     overflow-y: hidden;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
-    padding: 12px 12px calc(var(--keypad-clearance) + env(safe-area-inset-bottom));
+    /* The keypad is fixed over the viewport bottom, and the sidebar below already
+       reserves that clearance: keeping it here too would leave a gap between the
+       tab and the meta panels. */
+    padding: 12px;
   }
 
   /* Keep the six-line staff readable; pan horizontally if the screen is narrower. */

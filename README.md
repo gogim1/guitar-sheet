@@ -11,7 +11,7 @@ A static web app for writing and editing pure guitar tablature (Guitar Pro "TAB 
 - 4 measures per system, justified
 - Single notes, chords/dyads, hammer-ons, pull-offs, slides, arpeggios, ties, vibrato, bends, harmonics, ghost and dead notes
 - Click a cell to place the cursor and type frets on the keyboard; the text DSL round-trips both ways
-- Export PNG (2x/3x/4x, white background, automatic height) with the DSL embedded in the PNG metadata
+- Export PNG (2× resolution, white background, automatic height) with the DSL embedded in the PNG metadata
 - Autosave to localStorage, shareable URL, WebAudio preview
 - UI available in English and Chinese, switchable at runtime
 

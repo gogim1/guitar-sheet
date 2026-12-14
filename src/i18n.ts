@@ -18,7 +18,6 @@ const en = {
     play: 'Play',
     stop: 'Stop',
     exportPng: 'Export PNG',
-    pngScale: 'PNG scale',
   },
 
   views: {
@@ -163,7 +162,7 @@ chords:
 
   toast: {
     parseFailed: 'Parse failed: {msg}',
-    exported: 'PNG exported ({scale}x, score text embedded)',
+    exported: 'PNG exported (score text embedded)',
     exportFailed: 'Export failed: {msg}',
     downloaded: 'Downloaded {name}',
     pngNoMeta: 'This PNG has no embedded tab text',
@@ -204,7 +203,6 @@ const zh: Dict = {
     play: '试听',
     stop: '停止',
     exportPng: '导出 PNG',
-    pngScale: 'PNG 倍率',
   },
 
   views: {
@@ -349,7 +347,7 @@ chords:
 
   toast: {
     parseFailed: '解析失败：{msg}',
-    exported: 'PNG 已导出（{scale}x，含谱面文本）',
+    exported: 'PNG 已导出（含谱面文本）',
     exportFailed: '导出失败：{msg}',
     downloaded: '已下载 {name}',
     pngNoMeta: '这张 PNG 里没有内嵌的谱面文本',

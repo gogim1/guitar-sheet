@@ -11,6 +11,9 @@ import { playScore, type Playback } from './lib/audio';
 import { fill, formatParseError, loadLang, messages, saveLang, type Lang } from './i18n';
 
 const DURATION_ORDER: Duration[] = [32, 16, 8, 4, 2, 1];
+
+/** PNG export resolution: twice the on-screen size keeps the tab crisp on phones. */
+const PNG_SCALE = 2;
 const TIME_OPTIONS = ['4/4', '3/4', '2/4', '6/8', '12/8', '5/4'];
 
 function initialScore(): Score {
@@ -46,6 +49,59 @@ function rich(text: string): React.ReactNode[] {
   return text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : <span key={i}>{part}</span>));
 }
 
+/**
+ * Numeric field that edits a local draft instead of the score.
+ *
+ * Clamping on every keystroke rewrites the value the moment it is cleared or
+ * only partly typed — the first digit of "90" becomes the minimum — so the
+ * draft is committed only while it is a usable number, and clamped on blur.
+ */
+function NumberField({
+  value,
+  min,
+  max,
+  onCommit,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  onCommit: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  function handleChange(raw: string) {
+    setDraft(raw);
+    const next = Number(raw);
+    if (raw.trim() !== '' && Number.isFinite(next) && next >= min && next <= max) onCommit(next);
+  }
+
+  function commit() {
+    if (draft === null) return;
+    const next = Number(draft);
+    if (draft.trim() !== '' && Number.isFinite(next)) {
+      const clamped = clamp(Math.round(next), min, max);
+      if (clamped !== value) onCommit(clamped);
+    }
+    setDraft(null);
+  }
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      value={draft ?? String(value)}
+      onChange={(e) => handleChange(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
 export default function App() {
   const [lang, setLang] = useState<Lang>(loadLang);
   const t = messages(lang);
@@ -62,7 +118,6 @@ export default function App() {
     const saved = Number(localStorage.getItem('guitar-sheet:per-row'));
     return Number.isFinite(saved) && saved >= 1 ? saved : 4;
   });
-  const [pngScale, setPngScale] = useState(2);
   const [dslText, setDslText] = useState('');
   const [dslErrors, setDslErrors] = useState<ParseError[]>([]);
   const [chordName, setChordName] = useState('');
@@ -73,6 +128,7 @@ export default function App() {
 
   const svgRef = useRef<SVGSVGElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dslRef = useRef<HTMLTextAreaElement>(null);
   const playbackRef = useRef<Playback | null>(null);
   const toastTimerRef = useRef(0);
   const digitRef = useRef({ digits: '', at: 0, timer: 0 });
@@ -125,6 +181,14 @@ export default function App() {
   useEffect(() => {
     scoreRef.current = score;
   }, [score]);
+
+  // The DSL box hugs its text so an empty one does not reserve a whole screen.
+  useEffect(() => {
+    const el = dslRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [dslText, view]);
 
   useEffect(() => {
     const m = clamp(cursor.m, 0, score.measures.length - 1);
@@ -476,9 +540,9 @@ export default function App() {
     if (!svg) return;
     try {
       const dsl = serializeScore(scoreRef.current);
-      const blob = await svgToPngBlob(svg, layout.width, layout.height, pngScale, dsl);
+      const blob = await svgToPngBlob(svg, layout.width, layout.height, PNG_SCALE, dsl);
       downloadBlob(blob, `${safeFilename(scoreRef.current.title)}.png`);
-      showToast(fill(t.toast.exported, { scale: pngScale }));
+      showToast(t.toast.exported);
     } catch (err) {
       showToast(fill(t.toast.exportFailed, { msg: (err as Error).message }));
     }
@@ -709,11 +773,6 @@ export default function App() {
           <button type="button" className="btn ghost" onClick={togglePlay}>
             {playing ? t.topbar.stop : t.topbar.play}
           </button>
-          <select className="select" value={pngScale} onChange={(e) => setPngScale(Number(e.target.value))} title={t.topbar.pngScale}>
-            <option value={2}>2x</option>
-            <option value={3}>3x</option>
-            <option value={4}>4x</option>
-          </select>
           <button type="button" className="btn primary" onClick={() => void exportPng()}>
             {t.topbar.exportPng}
           </button>
@@ -921,13 +980,7 @@ export default function App() {
             <div className="field-row">
               <label className="field">
                 <span>{t.info.tempo}</span>
-                <input
-                  type="number"
-                  min={20}
-                  max={260}
-                  value={score.tempo}
-                  onChange={(e) => patchMeta({ tempo: clamp(Number(e.target.value) || 90, 20, 260) })}
-                />
+                <NumberField value={score.tempo} min={20} max={260} onCommit={(tempo) => patchMeta({ tempo })} />
               </label>
               <label className="field">
                 <span>{t.info.time}</span>
@@ -959,13 +1012,7 @@ export default function App() {
             <div className="field-row">
               <label className="field">
                 <span>{t.info.capo}</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={12}
-                  value={score.capo ?? 0}
-                  onChange={(e) => patchMeta({ capo: clamp(Number(e.target.value) || 0, 0, 12) })}
-                />
+                <NumberField value={score.capo ?? 0} min={0} max={12} onCommit={(capo) => patchMeta({ capo })} />
               </label>
               <label className="field">
                 <span>{t.info.key}</span>
@@ -1031,10 +1078,11 @@ export default function App() {
           <section className="panel">
             <h2>{t.dslPanel.heading}</h2>
             <textarea
+              ref={dslRef}
               className="dsl-text"
               value={dslText}
               onChange={(e) => setDslText(e.target.value)}
-              rows={16}
+              rows={2}
               spellCheck={false}
               placeholder={t.dslPanel.placeholder}
             />
