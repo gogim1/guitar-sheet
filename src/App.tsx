@@ -684,18 +684,6 @@ export default function App() {
 
   return (
     <div className="app">
-      <div className="langbar">
-        <button
-          type="button"
-          className="btn ghost lang-btn"
-          onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}
-          title={t.languageTitle}
-          lang={lang === 'en' ? 'zh-CN' : 'en'}
-        >
-          {t.languageButton}
-        </button>
-      </div>
-
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">TAB</span>
@@ -728,6 +716,15 @@ export default function App() {
           </select>
           <button type="button" className="btn primary" onClick={() => void exportPng()}>
             {t.topbar.exportPng}
+          </button>
+          <button
+            type="button"
+            className="btn ghost lang-btn"
+            onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}
+            title={t.languageTitle}
+            lang={lang === 'en' ? 'zh-CN' : 'en'}
+          >
+            {t.languageButton}
           </button>
         </div>
       </header>
@@ -1015,6 +1012,17 @@ export default function App() {
               </button>
             </div>
           </details>
+
+          <details className="panel collapsible">
+            <summary>{t.help.shortcutsHeading}</summary>
+            <div className="help">
+              <ul>
+                {t.help.shortcuts.map((item, i) => (
+                  <li key={i}>{rich(item)}</li>
+                ))}
+              </ul>
+            </div>
+          </details>
         </aside>
       </div>
       ) : (
@@ -1074,18 +1082,11 @@ export default function App() {
             </section>
 
             <section className="panel">
-              <h2>{t.help.summary}</h2>
+              <h2>{t.help.syntaxSummary}</h2>
               <div className="help">
-                <h3>{t.help.dslHeading}</h3>
                 <pre>{t.help.example}</pre>
                 <ul>
                   {t.help.items.map((item, i) => (
-                    <li key={i}>{rich(item)}</li>
-                  ))}
-                </ul>
-                <h3>{t.help.shortcutsHeading}</h3>
-                <ul>
-                  {t.help.shortcuts.map((item, i) => (
                     <li key={i}>{rich(item)}</li>
                   ))}
                 </ul>

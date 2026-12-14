@@ -129,8 +129,7 @@ const en = {
   },
 
   help: {
-    summary: 'Syntax & shortcuts',
-    dslHeading: 'DSL text format',
+    syntaxSummary: 'DSL syntax',
     example: `title: Song title
 artist: Artist
 tempo: 90
@@ -316,8 +315,7 @@ const zh: Dict = {
   },
 
   help: {
-    summary: '语法与快捷键',
-    dslHeading: 'DSL 文本格式',
+    syntaxSummary: 'DSL 语法',
     example: `title: 曲名
 artist: 作者
 tempo: 90

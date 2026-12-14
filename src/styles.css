@@ -87,15 +87,7 @@ body {
   justify-content: flex-end;
 }
 
-/* Language switch sits on its own slim strip above the main bar. */
-.langbar {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  padding: 8px 18px 0;
-  background: #fff;
-}
-
+/* Segmented switch between the score page and the text/files page. */
 .view-tabs {
   display: flex;
   gap: 4px;
