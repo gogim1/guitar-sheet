@@ -32,6 +32,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 /* ------------------------------- Top bar ------------------------------- */
@@ -174,6 +175,7 @@ body {
 .tool-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 3px;
   padding-right: 10px;
   border-right: 1px dashed #ddd5c7;
@@ -412,27 +414,137 @@ details summary {
   text-align: center;
 }
 
-@media (max-width: 920px) {
+/* --------------------------------------------------------------------------
+   Tablets and phones: let the page scroll instead of squeezing the editor
+   into a fixed viewport, keep the tab at a legible width with horizontal
+   panning, and pin the keypad to the bottom of the screen.
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1100px) {
+  :root {
+    --keypad-clearance: 118px;
+  }
+
+  .app {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
   .workspace {
     flex-direction: column;
   }
 
-  .side {
-    width: auto;
-    border-left: none;
-    border-top: 1px solid #e8e2d7;
-    max-height: 45vh;
+  .stage {
+    flex: none;
+    min-height: 0;
   }
 
-  .stage {
-    min-height: 55vh;
+  .toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tool-group {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+
+  .sheet-scroll {
+    flex: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px 12px calc(var(--keypad-clearance) + env(safe-area-inset-bottom));
+  }
+
+  /* Keep the six-line staff readable; pan horizontally if the screen is narrower. */
+  .sheet {
+    min-width: 720px;
+  }
+
+  .keypad {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 24px rgba(31, 35, 40, 0.08);
+  }
+
+  .key-btn {
+    min-width: 36px;
+    height: 36px;
+  }
+
+  .side {
+    width: auto;
+    max-height: none;
+    overflow: visible;
+    border-left: none;
+    border-top: 1px solid #e8e2d7;
+    padding-bottom: calc(var(--keypad-clearance) + env(safe-area-inset-bottom));
+  }
+
+  .toast {
+    bottom: calc(var(--keypad-clearance) + 14px + env(safe-area-inset-bottom));
   }
 
   .brand-text p {
     display: none;
   }
 
+  .top-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    padding: 8px 12px;
+  }
+
+  .top-actions {
+    width: 100%;
+    gap: 6px;
+  }
+
   .sheet-scroll {
-    padding: 12px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .side {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+
+/* Short landscape screens: collapse the keypad into one scrollable row. */
+@media (max-width: 1100px) and (max-height: 520px) {
+  :root {
+    --keypad-clearance: 64px;
+  }
+
+  .keypad {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-top: 6px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+
+  .keypad .tool-label {
+    display: none;
+  }
+
+  .key-btn {
+    min-width: 32px;
+    height: 32px;
   }
 }
