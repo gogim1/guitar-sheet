@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Cursor, Duration, LinkType, Note, Score } from './model/types';
-import { defaultScore, restMeasure, SAMPLE_DSL, uid } from './model/score';
+import type { ChordDiagram, Cursor, Duration, LinkType, Note, Score } from './model/types';
+import { defaultScore, restMeasure, SAMPLE_DSL, STRING_LABELS, uid } from './model/score';
 import { parseDsl, serializeScore, type ParseError } from './model/dsl';
 import { layoutScore } from './render/layout';
 import TabSvg from './render/TabSvg';
@@ -27,6 +27,16 @@ function normalizeScore(input: Score): Score {
     measures: input.measures.map((m) => ({
       id: typeof m.id === 'string' && m.id ? m.id : uid(),
       columns: Array.isArray(m.columns) ? m.columns : [],
+      chords: Array.isArray(m.chords)
+        ? m.chords
+            .filter((c) => c && Array.isArray(c.frets) && c.frets.length === 6)
+            .map((c) => ({
+              ...c,
+              id: typeof c.id === 'string' && c.id ? c.id : uid(),
+              name: String(c.name ?? ''),
+              column: Math.max(0, Math.floor(Number(c.column) || 0)),
+            }))
+        : m.chords,
     })),
   };
 }
@@ -55,8 +65,11 @@ export default function App() {
   const [pngScale, setPngScale] = useState(2);
   const [dslText, setDslText] = useState('');
   const [dslErrors, setDslErrors] = useState<ParseError[]>([]);
+  const [chordName, setChordName] = useState('');
+  const [chordFrets, setChordFrets] = useState<string[]>(['x', 'x', 'x', 'x', 'x', 'x']);
   const [playing, setPlaying] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [view, setView] = useState<'editor' | 'extras'>('editor');
 
   const svgRef = useRef<SVGSVGElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -67,6 +80,8 @@ export default function App() {
 
   const layout = useMemo(() => layoutScore(score, { measuresPerRow }), [score, measuresPerRow]);
   const noteAtCursor = score.measures[cursor.m]?.columns[cursor.c]?.notes.find((n) => n.string === cursor.s);
+  const arpAtCursor = !!score.measures[cursor.m]?.columns[cursor.c]?.arpeggio;
+  const chordAtCursor = score.measures[cursor.m]?.chords?.find((c) => c.column === cursor.c);
 
   /* ----------------------------- History & state ----------------------------- */
 
@@ -127,6 +142,13 @@ export default function App() {
     if (!!col.dotted !== dotted) setDotted(!!col.dotted);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cursor.m, cursor.c, score]);
+
+  // Reflect the chord diagram at the cursor in the editor fields.
+  useEffect(() => {
+    setChordName(chordAtCursor?.name ?? '');
+    setChordFrets(Array.from({ length: 6 }, (_, i) => String(chordAtCursor?.frets[i] ?? 'x')));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chordAtCursor?.id, cursor.m, cursor.c]);
 
   // Persist the language choice and mirror it onto the document.
   useEffect(() => {
@@ -220,6 +242,21 @@ export default function App() {
     });
   }
 
+  /** Rolled-chord mark on the column at the cursor. */
+  function toggleArpeggio() {
+    edit((s) => ({
+      ...s,
+      measures: s.measures.map((m, mi) =>
+        mi !== cursor.m
+          ? m
+          : {
+              ...m,
+              columns: m.columns.map((c, ci) => (ci === cursor.c ? { ...c, arpeggio: !c.arpeggio } : c)),
+            },
+      ),
+    }));
+  }
+
   function toggleHarmonic() {
     mutateCurrentNote((n) => {
       const tech = { ...(n.tech ?? {}) };
@@ -268,8 +305,9 @@ export default function App() {
     const index = Math.min(cursor.c + 1, measure.columns.length);
     const columns = measure.columns.slice();
     columns.splice(index, 0, { duration, dotted, notes: [], rest: true });
+    const chords = measure.chords?.map((c) => (c.column >= index ? { ...c, column: c.column + 1 } : c));
     const measures = scoreRef.current.measures.slice();
-    measures[cursor.m] = { ...measure, columns };
+    measures[cursor.m] = { ...measure, columns, ...(chords ? { chords } : {}) };
     apply({ ...scoreRef.current, measures });
     setCursor({ ...cursor, c: index });
   }
@@ -281,8 +319,11 @@ export default function App() {
     if (index < 0) return;
     const columns = measure.columns.slice();
     columns.splice(index, 1);
+    const chords = measure.chords
+      ?.filter((c) => c.column !== index)
+      .map((c) => (c.column > index ? { ...c, column: c.column - 1 } : c));
     const measures = scoreRef.current.measures.slice();
-    measures[cursor.m] = { ...measure, columns };
+    measures[cursor.m] = { ...measure, columns, ...(chords ? { chords } : {}) };
     apply({ ...scoreRef.current, measures });
     setCursor({ ...cursor, c: Math.max(0, index - 1) });
   }
@@ -302,6 +343,42 @@ export default function App() {
     edit((sc) => {
       const measures = sc.measures.slice();
       measures[cursor.m] = restMeasure(sc.timeNum, sc.timeDen, duration, dotted);
+      return { ...sc, measures };
+    });
+  }
+
+  /* --------------------------------- Chords --------------------------------- */
+
+  function saveChord() {
+    const frets: (number | 'x')[] = chordFrets.map((raw) => {
+      const v = raw.trim().toLowerCase();
+      if (!v || v === 'x' || v === '-') return 'x';
+      const n = Number(v);
+      return Number.isFinite(n) ? clamp(Math.round(n), 0, 24) : 'x';
+    });
+    const name = chordName.trim().replace(/\s+/g, '');
+    const target = { m: cursor.m, c: cursor.c };
+    edit((sc) => {
+      const measure = sc.measures[target.m];
+      if (!measure) return sc;
+      const existing = (measure.chords ?? []).find((c) => c.column === target.c);
+      const chord: ChordDiagram = { id: existing?.id ?? uid(), name, frets, column: target.c };
+      const chords = (measure.chords ?? []).filter((c) => c.column !== target.c).concat(chord);
+      chords.sort((a, b) => a.column - b.column);
+      const measures = sc.measures.slice();
+      measures[target.m] = { ...measure, chords };
+      return { ...sc, measures };
+    });
+  }
+
+  function deleteChord() {
+    const target = { m: cursor.m, c: cursor.c };
+    edit((sc) => {
+      const measure = sc.measures[target.m];
+      if (!measure?.chords?.length) return sc;
+      const chords = measure.chords.filter((c) => c.column !== target.c);
+      const measures = sc.measures.slice();
+      measures[target.m] = { ...measure, chords };
       return { ...sc, measures };
     });
   }
@@ -580,6 +657,10 @@ export default function App() {
         e.preventDefault();
         toggleFlag('vibrato');
         break;
+      case 'a':
+        e.preventDefault();
+        toggleArpeggio();
+        break;
       case '*':
         e.preventDefault();
         toggleHarmonic();
@@ -603,6 +684,18 @@ export default function App() {
 
   return (
     <div className="app">
+      <div className="langbar">
+        <button
+          type="button"
+          className="btn ghost lang-btn"
+          onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}
+          title={t.languageTitle}
+          lang={lang === 'en' ? 'zh-CN' : 'en'}
+        >
+          {t.languageButton}
+        </button>
+      </div>
+
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">TAB</span>
@@ -611,16 +704,17 @@ export default function App() {
             <p>{t.appSubtitle}</p>
           </div>
         </div>
+
+        <nav className="view-tabs">
+          <button type="button" className={view === 'editor' ? 'active' : ''} onClick={() => setView('editor')}>
+            {t.views.editor}
+          </button>
+          <button type="button" className={view === 'extras' ? 'active' : ''} onClick={() => setView('extras')}>
+            {t.views.extras}
+          </button>
+        </nav>
+
         <div className="top-actions">
-          <label className="btn ghost file-label">
-            {t.topbar.import}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".png,.json,.txt,.tab,text/plain"
-              onChange={(e) => void handleFiles(e.target.files)}
-            />
-          </label>
           <button type="button" className="btn ghost" onClick={() => void onShare()}>
             {t.topbar.share}
           </button>
@@ -635,18 +729,10 @@ export default function App() {
           <button type="button" className="btn primary" onClick={() => void exportPng()}>
             {t.topbar.exportPng}
           </button>
-          <button
-            type="button"
-            className="btn ghost lang-btn"
-            onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}
-            title={t.languageTitle}
-            lang={lang === 'en' ? 'zh-CN' : 'en'}
-          >
-            {t.languageButton}
-          </button>
         </div>
       </header>
 
+      {view === 'editor' ? (
       <div className="workspace">
         <main className="stage">
           <div className="toolbar">
@@ -747,6 +833,14 @@ export default function App() {
               >
                 {t.toolbar.ghost}
               </button>
+              <button
+                type="button"
+                className={`tool-btn ${arpAtCursor ? 'active' : ''}`}
+                onClick={toggleArpeggio}
+                title={t.toolbar.arpeggioTitle}
+              >
+                {t.toolbar.arpeggio}
+              </button>
               <button type="button" className="tool-btn" onClick={() => setNoteAt(cursor, 'x')} title={t.toolbar.deadTitle}>
                 {t.toolbar.dead}
               </button>
@@ -817,8 +911,8 @@ export default function App() {
         </main>
 
         <aside className="side">
-          <section className="panel">
-            <h2>{t.info.heading}</h2>
+          <details className="panel collapsible" open>
+            <summary>{t.info.heading}</summary>
             <label className="field">
               <span>{t.info.title}</span>
               <input value={score.title} onChange={(e) => patchMeta({ title: e.target.value })} placeholder={t.info.titlePlaceholder} />
@@ -865,16 +959,74 @@ export default function App() {
                 </select>
               </label>
             </div>
+            <div className="field-row">
+              <label className="field">
+                <span>{t.info.capo}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={12}
+                  value={score.capo ?? 0}
+                  onChange={(e) => patchMeta({ capo: clamp(Number(e.target.value) || 0, 0, 12) })}
+                />
+              </label>
+              <label className="field">
+                <span>{t.info.key}</span>
+                <input
+                  value={score.key ?? ''}
+                  onChange={(e) => patchMeta({ key: e.target.value })}
+                  placeholder={t.info.keyPlaceholder}
+                />
+              </label>
+            </div>
             <p className="hint">{t.info.tuningHint}</p>
-          </section>
+          </details>
 
+          <details className="panel collapsible" open>
+            <summary>{t.chords.heading}</summary>
+            <label className="field">
+              <span>{t.chords.name}</span>
+              <input value={chordName} onChange={(e) => setChordName(e.target.value)} placeholder={t.chords.namePlaceholder} />
+            </label>
+            <span className="tool-label">{t.chords.frets}</span>
+            <div className="chord-frets">
+              {[6, 5, 4, 3, 2, 1].map((stringNo, i) => (
+                <label key={stringNo} className="chord-fret">
+                  <input
+                    value={chordFrets[i]}
+                    onChange={(e) =>
+                      setChordFrets((prev) => prev.map((v, j) => (j === i ? e.target.value : v)))
+                    }
+                    maxLength={2}
+                    inputMode="numeric"
+                    aria-label={`${STRING_LABELS[stringNo - 1]} string`}
+                  />
+                  <span>{STRING_LABELS[stringNo - 1]}</span>
+                </label>
+              ))}
+            </div>
+            <p className="hint">{t.chords.hint}</p>
+            <div className="btn-row">
+              <button type="button" className="btn" onClick={saveChord}>
+                {chordAtCursor ? t.chords.update : t.chords.add}
+              </button>
+              <button type="button" className="btn ghost" onClick={deleteChord} disabled={!chordAtCursor}>
+                {t.chords.delete}
+              </button>
+            </div>
+          </details>
+        </aside>
+      </div>
+      ) : (
+      <div className="extras-scroll">
+        <div className="extras">
           <section className="panel">
             <h2>{t.dslPanel.heading}</h2>
             <textarea
               className="dsl-text"
               value={dslText}
               onChange={(e) => setDslText(e.target.value)}
-              rows={12}
+              rows={16}
               spellCheck={false}
               placeholder={t.dslPanel.placeholder}
             />
@@ -898,25 +1050,31 @@ export default function App() {
             </div>
           </section>
 
-          <section className="panel">
-            <h2>{t.files.heading}</h2>
-            <div className="btn-row">
-              <button type="button" className="btn ghost" onClick={() => downloadText(`${safeFilename(score.title)}.txt`, serializeScore(score), 'text/plain')}>
-                {t.files.downloadDsl}
-              </button>
-              <button type="button" className="btn ghost" onClick={() => downloadText(`${safeFilename(score.title)}.json`, JSON.stringify(score, null, 2), 'application/json')}>
-                {t.files.downloadJson}
-              </button>
-              <button type="button" className="btn ghost" onClick={() => fileInputRef.current?.click()}>
-                {t.files.import}
-              </button>
-            </div>
-            <p className="hint">{t.files.pngHint}</p>
-          </section>
+          <div className="extras-split">
+            <section className="panel">
+              <h2>{t.files.heading}</h2>
+              <div className="btn-row">
+                <label className="btn ghost file-label">
+                  {t.files.import}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".png,.json,.txt,.tab,text/plain"
+                    onChange={(e) => void handleFiles(e.target.files)}
+                  />
+                </label>
+                <button type="button" className="btn ghost" onClick={() => downloadText(`${safeFilename(score.title)}.txt`, serializeScore(score), 'text/plain')}>
+                  {t.files.downloadDsl}
+                </button>
+                <button type="button" className="btn ghost" onClick={() => downloadText(`${safeFilename(score.title)}.json`, JSON.stringify(score, null, 2), 'application/json')}>
+                  {t.files.downloadJson}
+                </button>
+              </div>
+              <p className="hint">{t.files.pngHint}</p>
+            </section>
 
-          <section className="panel">
-            <details>
-              <summary>{t.help.summary}</summary>
+            <section className="panel">
+              <h2>{t.help.summary}</h2>
               <div className="help">
                 <h3>{t.help.dslHeading}</h3>
                 <pre>{t.help.example}</pre>
@@ -932,10 +1090,11 @@ export default function App() {
                   ))}
                 </ul>
               </div>
-            </details>
-          </section>
-        </aside>
+            </section>
+          </div>
+        </div>
       </div>
+      )}
 
       {toast ? <div className="toast">{toast}</div> : null}
     </div>

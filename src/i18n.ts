@@ -21,6 +21,11 @@ const en = {
     pngScale: 'PNG scale',
   },
 
+  views: {
+    editor: 'Score',
+    extras: 'Text & files',
+  },
+
   durations: { 1: '1', 2: '1/2', 4: '1/4', 8: '1/8', 16: '1/16', 32: '1/32' } as Record<Duration, string>,
   durationTitles: {
     1: 'Whole note',
@@ -54,6 +59,8 @@ const en = {
     harmonicTitle: 'Natural harmonic (*)',
     ghost: '( ) Ghost',
     ghostTitle: 'Ghost note ( )',
+    arpeggio: '↑ Arp',
+    arpeggioTitle: 'Arpeggio / rolled chord (a)',
     dead: 'x Dead',
     deadTitle: 'Dead note (x)',
     clearNote: 'Clear note',
@@ -86,9 +93,23 @@ const en = {
     artistPlaceholder: 'Optional',
     tempo: 'Tempo',
     time: 'Time',
+    capo: 'Capo',
+    key: 'Key',
+    keyPlaceholder: 'e.g. C, Am',
     barsPerRow: 'Bars / row',
     barsOption: '{n} bars',
-    tuningHint: 'Tuning is fixed to standard EADGBE. With an empty title the export shows only tuning and tempo.',
+    tuningHint: 'Tuning is fixed to standard EADGBE. Capo and key are printed above the first staff.',
+  },
+
+  chords: {
+    heading: 'Chord diagrams',
+    name: 'Name',
+    namePlaceholder: 'e.g. Am7',
+    frets: 'Frets (low E → high e)',
+    hint: 'The grid is placed above the column at the cursor; base fret is detected automatically.',
+    add: 'Add chord',
+    update: 'Update chord',
+    delete: 'Delete chord',
   },
 
   dslPanel: {
@@ -114,8 +135,13 @@ const en = {
 artist: Artist
 tempo: 90
 time: 4/4
+capo: 2
+key: C
 
-| q:1-0 e:1-2 e:1-3 e:1-0 |`,
+| q:1-0 e:1-2 e:1-3 e:1-0 |
+
+chords:
+1.1 C x,3,2,0,1,0`,
     items: [
       '`6-0`: string-fret (1 = high e string, 6 = low E string)',
       '`1-0+2-1+3-0`: several notes in one column (chord)',
@@ -123,6 +149,9 @@ time: 4/4
       '`r` rest; `|` bar line',
       'Suffixes: `h` hammer, `p` pull, `/` slide up, `\\` slide down, `t` tie, `~` vibrato, `b` bend, `*` natural harmonic, `12<12>` artificial harmonic',
       '`1-x` dead note; `1-(5)` ghost note',
+      'A trailing `^` rolls a chord upwards (arpeggio), e.g. `q:1-0+2-1+3-0^`',
+      '`capo: 2` and `key: C` print capo and key above the first staff',
+      'Chord grids: a `chords:` block with `measure.column name frets` lines, frets from low E to high e, e.g. `1.1 C x,3,2,0,1,0`',
     ],
     shortcutsHeading: 'Shortcuts',
     shortcuts: [
@@ -154,6 +183,8 @@ time: 4/4
     note: 'Unrecognized note: {tok}',
     tempo: 'Invalid tempo: {val}',
     time: 'Invalid time signature: {val}',
+    capo: 'Invalid capo: {val}',
+    chord: 'Invalid chord line: {val}',
   },
 };
 
@@ -175,6 +206,11 @@ const zh: Dict = {
     stop: '停止',
     exportPng: '导出 PNG',
     pngScale: 'PNG 倍率',
+  },
+
+  views: {
+    editor: '谱面',
+    extras: '文本与文件',
   },
 
   durations: { 1: '全', 2: '二分', 4: '四分', 8: '八分', 16: '十六', 32: '三二' } as Record<Duration, string>,
@@ -210,6 +246,8 @@ const zh: Dict = {
     harmonicTitle: '自然泛音 *',
     ghost: '( ) 幽灵',
     ghostTitle: '幽灵音 ( )',
+    arpeggio: '↑ 琶音',
+    arpeggioTitle: '琶音 / 分解和弦（a）',
     dead: 'x 闷音',
     deadTitle: '闷音 x',
     clearNote: '清音',
@@ -242,9 +280,23 @@ const zh: Dict = {
     artistPlaceholder: '可选',
     tempo: '速度',
     time: '拍号',
+    capo: '变调夹',
+    key: '调性',
+    keyPlaceholder: '如 C、Am',
     barsPerRow: '每行小节',
     barsOption: '{n} 小节',
-    tuningHint: '调弦固定为标准调弦 EADGBE；空标题时导出图只有调弦与速度信息。',
+    tuningHint: '调弦固定为标准调弦 EADGBE；变调夹与调性会印在第一行谱表上方。',
+  },
+
+  chords: {
+    heading: '和弦图',
+    name: '名称',
+    namePlaceholder: '如 Am7',
+    frets: '品位（低 E → 高 e）',
+    hint: '和弦图会放在光标所在列的上方，起始品位自动判断。',
+    add: '添加和弦',
+    update: '更新和弦',
+    delete: '删除和弦',
   },
 
   dslPanel: {
@@ -270,8 +322,13 @@ const zh: Dict = {
 artist: 作者
 tempo: 90
 time: 4/4
+capo: 2
+key: C
 
-| q:1-0 e:1-2 e:1-3 e:1-0 |`,
+| q:1-0 e:1-2 e:1-3 e:1-0 |
+
+chords:
+1.1 C x,3,2,0,1,0`,
     items: [
       '`6-0`：弦号-品（1 是高音 e 弦，6 是低音 E 弦）',
       '`1-0+2-1+3-0`：同一列多个音（和弦）',
@@ -279,6 +336,9 @@ time: 4/4
       '`r` 休止；`|` 小节线',
       '后缀：`h` 击弦 `p` 勾弦 `/` 上滑 `\\` 下滑 `t` 连音线 `~` 揉弦 `b` 推弦 `*` 自然泛音 `12<12>` 人工泛音',
       '`1-x` 闷音；`1-(5)` 幽灵音',
+      '列尾加 `^` 表示琶音（分解和弦向上滚奏），如 `q:1-0+2-1+3-0^`',
+      '`capo: 2`、`key: C` 会在第一行谱表上方印出变调夹与调性',
+      '和弦图：用 `chords:` 段落加上 `小节.列 名称 品位` 行，品位顺序为低 E 到高 e，如 `1.1 C x,3,2,0,1,0`',
     ],
     shortcutsHeading: '快捷键',
     shortcuts: [
@@ -310,6 +370,8 @@ time: 4/4
     note: '无法识别音符：{tok}',
     tempo: 'tempo 无效：{val}',
     time: 'time 无效：{val}',
+    capo: 'capo 无效：{val}',
+    chord: '和弦行无效：{val}',
   },
 };
 
@@ -336,6 +398,10 @@ export function formatParseError(error: ParseError, t: Dict): string {
       return fill(t.dslErrors.tempo, { val: error.detail });
     case 'time':
       return fill(t.dslErrors.time, { val: error.detail });
+    case 'capo':
+      return fill(t.dslErrors.capo, { val: error.detail });
+    case 'chord':
+      return fill(t.dslErrors.chord, { val: error.detail });
   }
 }
 

@@ -1,4 +1,4 @@
-import type { Column, Duration, LinkType, Measure, Note, NoteTech, Score } from './types';
+import type { ChordDiagram, Column, Duration, LinkType, Measure, Note, NoteTech, Score } from './types';
 import { uid } from './score';
 
 const DUR_TOKENS: Record<Duration, string> = { 1: 'w', 2: 'h', 4: 'q', 8: 'e', 16: 's', 32: 't' };
@@ -37,7 +37,7 @@ function serializeColumn(c: Column): string {
   const dur = DUR_TOKENS[c.duration] + (c.dotted ? '.' : '');
   if (c.rest || c.notes.length === 0) return `${dur}:r`;
   const notes = [...c.notes].sort((a, b) => a.string - b.string).map(serializeNote).join('+');
-  return `${dur}:${notes}`;
+  return `${dur}:${notes}${c.arpeggio ? '^' : ''}`;
 }
 
 export function serializeScore(score: Score): string {
@@ -46,16 +46,31 @@ export function serializeScore(score: Score): string {
   lines.push(`artist: ${score.artist}`);
   lines.push(`tempo: ${score.tempo}`);
   lines.push(`time: ${score.timeNum}/${score.timeDen}`);
+  if (score.capo && score.capo > 0) lines.push(`capo: ${score.capo}`);
+  if (score.key && score.key.trim()) lines.push(`key: ${score.key.trim()}`);
   lines.push('');
   for (const m of score.measures) {
     lines.push(`| ${m.columns.map(serializeColumn).join(' ')} |`);
+  }
+
+  const chordLines: string[] = [];
+  score.measures.forEach((m, mi) => {
+    for (const chord of m.chords ?? []) {
+      const name = chord.name.trim() || '-';
+      chordLines.push(`${mi + 1}.${chord.column + 1} ${name} ${chord.frets.join(',')}`);
+    }
+  });
+  if (chordLines.length > 0) {
+    lines.push('');
+    lines.push('chords:');
+    lines.push(...chordLines);
   }
   return lines.join('\n');
 }
 
 /* -------------------------------- Parse -------------------------------- */
 
-export type ParseErrorCode = 'duration' | 'note' | 'tempo' | 'time';
+export type ParseErrorCode = 'duration' | 'note' | 'tempo' | 'time' | 'capo' | 'chord';
 
 /** Language-neutral parse issue; the UI formats it for the active locale. */
 export interface ParseError {
@@ -138,6 +153,12 @@ function parseColumnToken(tok: string, lastDuration: Duration, errors: ParseErro
     return { duration, dotted, rest: true, notes: [] };
   }
 
+  let arpeggio = false;
+  if (body.endsWith('^')) {
+    arpeggio = true;
+    body = body.slice(0, -1);
+  }
+
   const notes: Note[] = [];
   for (const part of body.split('+')) {
     if (!part) continue;
@@ -150,7 +171,7 @@ function parseColumnToken(tok: string, lastDuration: Duration, errors: ParseErro
   }
   if (notes.length === 0) return null;
   notes.sort((a, b) => a.string - b.string);
-  return { duration, dotted, notes };
+  return { duration, dotted, notes, ...(arpeggio ? { arpeggio } : {}) };
 }
 
 export function parseDsl(text: string): ParseResult {
@@ -162,21 +183,42 @@ export function parseDsl(text: string): ParseResult {
     tempo: 90,
     timeNum: 4,
     timeDen: 4,
+    capo: 0,
+    key: '',
     measures: [],
   };
 
   const bodyTokens: string[] = [];
+  const chordSpecs: string[] = [];
+  let inChords = false;
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.replace(/#.*$/, '').trim();
     if (!line) continue;
 
-    const head = /^(title|artist|tempo|time|tuning)\s*:\s*(.*)$/i.exec(line);
+    if (/^chords\s*:/i.test(line)) {
+      inChords = true;
+      continue;
+    }
+    if (inChords) {
+      if (!line.startsWith('|')) {
+        chordSpecs.push(line);
+        continue;
+      }
+      inChords = false;
+    }
+
+    const head = /^(title|artist|tempo|time|capo|key|tuning)\s*:\s*(.*)$/i.exec(line);
     if (head) {
       const key = head[1].toLowerCase();
       const val = head[2].trim();
       if (key === 'title') score.title = val;
       else if (key === 'artist') score.artist = val;
-      else if (key === 'tempo') {
+      else if (key === 'key') score.key = val;
+      else if (key === 'capo') {
+        const n = Number(val);
+        if (Number.isInteger(n) && n >= 0 && n <= 12) score.capo = n;
+        else errors.push({ code: 'capo', detail: val });
+      } else if (key === 'tempo') {
         const n = Number(val);
         if (Number.isFinite(n) && n > 0) score.tempo = n;
         else errors.push({ code: 'tempo', detail: val });
@@ -221,6 +263,49 @@ export function parseDsl(text: string): ParseResult {
 
   if (score.measures.length === 0) {
     score.measures.push({ id: uid(), columns: [{ duration: 1, rest: true, notes: [] }] });
+  }
+
+  for (const spec of chordSpecs) {
+    const m = /^(\d+)\.(\d+)\s+(\S+)\s+([xX0-9,\s]+)$/.exec(spec);
+    if (!m) {
+      errors.push({ code: 'chord', detail: spec });
+      continue;
+    }
+    const measure = score.measures[Number(m[1]) - 1];
+    if (!measure) {
+      errors.push({ code: 'chord', detail: spec });
+      continue;
+    }
+    const parts = m[4].split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length !== 6) {
+      errors.push({ code: 'chord', detail: spec });
+      continue;
+    }
+    const frets: (number | 'x')[] = [];
+    let bad = false;
+    for (const part of parts) {
+      if (part.toLowerCase() === 'x') {
+        frets.push('x');
+        continue;
+      }
+      const n = Number(part);
+      if (!Number.isInteger(n) || n < 0 || n > 24) {
+        bad = true;
+        break;
+      }
+      frets.push(n);
+    }
+    if (bad) {
+      errors.push({ code: 'chord', detail: spec });
+      continue;
+    }
+    const column = Math.max(0, Math.min(measure.columns.length - 1, Number(m[2]) - 1));
+    const chords = measure.chords ? measure.chords.slice() : [];
+    if (!chords.some((c) => c.column === column)) {
+      chords.push({ id: uid(), name: m[3] === '-' ? '' : m[3], frets, column });
+      chords.sort((a, b) => a.column - b.column);
+      measure.chords = chords;
+    }
   }
 
   return { score, errors };

@@ -4,9 +4,12 @@
 
 A static web app for writing and editing pure guitar tablature (Guitar Pro "TAB only" style) in the browser.
 
-- Six-line tab with fret numbers; rhythm is drawn as stems and beams below the numbers (eighth / sixteenth / thirty-second, dotted)
-- 4 measures per system, justified; measure numbers, TAB clef, tuning and tempo marks
-- Single notes, chords/dyads, hammer-ons, pull-offs, slides, ties, vibrato, bends, harmonics, ghost and dead notes
+- Six-line tab with fret numbers; every duration shows a stem (beams for eighth and shorter, flags for single notes) and rests are drawn explicitly
+- Guitar Pro-style TAB clef, time signature on the first system, measure numbers, tuning, key, capo and tempo marks in the centered header
+- Notes plucked together are joined by a vertical chord line, like Guitar Pro
+- Chord diagrams (name, muted/open markers, auto base fret) above any column
+- 4 measures per system, justified
+- Single notes, chords/dyads, hammer-ons, pull-offs, slides, arpeggios, ties, vibrato, bends, harmonics, ghost and dead notes
 - Click a cell to place the cursor and type frets on the keyboard; the text DSL round-trips both ways
 - Export PNG (2x/3x/4x, white background, automatic height) with the DSL embedded in the PNG metadata
 - Autosave to localStorage, shareable URL, WebAudio preview
@@ -49,9 +52,10 @@ The repo ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
 | `h` `p` `t` | Hammer-on / pull-off / tie (to the next note on the same string) |
 | `/` `\` | Slide up / down |
 | `b` `v` `*` | Bend / vibrato / natural harmonic |
+| `a` | Arpeggio (rolled chord, wavy arrow left of the column) |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
 
-Techniques are also available as toolbar buttons. Click another string in the same column to build a chord.
+Techniques are also available as toolbar buttons. Click another string in the same column to build a chord. The **Chord diagrams** panel puts a grid above the column at the cursor: type a name and the six frets (low E → high e, `x` for muted), then **Add chord**. Base fret is detected automatically.
 
 ## DSL text format
 
@@ -60,10 +64,15 @@ title: Fingerstyle Study No.1
 artist: Tab Sheet
 tempo: 84
 time: 4/4
+capo: 2
+key: C
 
 | e:6-0 3-0 2-0 1-0 e:5-2 2-0 1-0 3-0 |
 | s:3-0h s:3-2 ... |
 | q:5-3+4-2+3-0+2-1+1-0 ... |
+
+chords:
+1.1 C x,3,2,0,1,0
 ```
 
 - Columns are separated by spaces; `|` is a bar line
@@ -72,7 +81,10 @@ time: 4/4
 - Duration prefixes: `w` whole, `h` half, `q` quarter, `e` eighth, `s` sixteenth, `t` thirty-second; add `.` for dotted; omit to keep the previous value
 - `r` rest
 - Suffixes: `h` hammer, `p` pull, `/` `\` slides, `t` tie, `~` vibrato, `b` bend, `*` natural harmonic, `<N>` artificial harmonic node
+- A trailing `^` rolls the chord upwards (arpeggio), e.g. `q:1-0+2-1+3-0^`; the score draws a wavy up-arrow left of the chord
 - `1-x` dead note, `1-(5)` ghost note
+- `capo: 2` and `key: C` print the capo fret and key in the header
+- A `chords:` block places chord grids above the staff: `measure.column name frets`, with frets ordered low E → high e
 
 Serialization always writes the duration prefix, so the text and the score round-trip exactly.
 

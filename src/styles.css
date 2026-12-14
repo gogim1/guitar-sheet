@@ -87,6 +87,41 @@ body {
   justify-content: flex-end;
 }
 
+/* Language switch sits on its own slim strip above the main bar. */
+.langbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 8px 18px 0;
+  background: #fff;
+}
+
+.view-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: #f2ede2;
+  border: 1px solid #e6dfd2;
+  border-radius: 9px;
+}
+
+.view-tabs button {
+  border: none;
+  background: transparent;
+  padding: 6px 14px;
+  border-radius: 7px;
+  font: 500 12.5px var(--sans);
+  color: #6b6459;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.view-tabs button.active {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(31, 35, 40, 0.12);
+}
+
 /* ------------------------------- Controls ------------------------------- */
 
 .btn {
@@ -296,6 +331,63 @@ body {
   letter-spacing: 0.02em;
 }
 
+/* Collapsible side panels: the summary doubles as the panel heading. */
+details.panel.collapsible > summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 0;
+}
+
+details.panel.collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.panel.collapsible > summary::after {
+  content: '▾';
+  font-size: 10px;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+details.panel.collapsible:not([open]) > summary::after {
+  transform: rotate(-90deg);
+}
+
+details.panel.collapsible[open] > summary {
+  margin-bottom: 10px;
+}
+
+/* Secondary page: DSL text, files and help live here. */
+.extras-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 22px;
+  background: var(--paper);
+}
+
+.extras {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.extras-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -322,6 +414,38 @@ body {
 .field-row {
   display: flex;
   gap: 8px;
+}
+
+.chord-frets {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  margin: 4px 0 2px;
+}
+
+.chord-fret {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font: 500 10px var(--sans);
+  color: var(--muted);
+}
+
+.chord-fret input {
+  width: 100%;
+  padding: 5px 0;
+  text-align: center;
+  border: 1px solid #dcd6ca;
+  border-radius: 6px;
+  background: #fdfcf9;
+  font: 12px var(--mono);
+  color: var(--ink);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .hint {
@@ -441,15 +565,13 @@ details summary {
   }
 
   .toolbar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
+    padding: 8px 12px;
   }
 
-  .tool-group {
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
+  /* Wrap instead of a horizontal scroll strip so every group stays reachable. */
+  .tool-btn {
+    padding: 7px 9px;
+    font-size: 12.5px;
   }
 
   .sheet-scroll {
@@ -513,9 +635,22 @@ details summary {
     gap: 6px;
   }
 
+  .view-tabs {
+    order: 3;
+    width: 100%;
+  }
+
+  .view-tabs button {
+    flex: 1;
+  }
+
   .sheet-scroll {
     padding-left: 8px;
     padding-right: 8px;
+  }
+
+  .extras-scroll {
+    padding: 12px;
   }
 
   .side {
@@ -531,10 +666,6 @@ details summary {
   }
 
   .keypad {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
     padding-top: 6px;
     padding-bottom: calc(6px + env(safe-area-inset-bottom));
   }

@@ -2,13 +2,18 @@ import type { Column, Duration, Measure, Score } from '../model/types';
 
 export const PAGE_WIDTH = 1040;
 export const MARGIN_X = 42;
-export const CLEF_WIDTH = 46;
+export const CLEF_WIDTH = 34;
+/** Room reserved for the time signature after the TAB clef on the first system. */
+export const TIME_SIG_WIDTH = 30;
 export const LINE_GAP = 14;
 export const STAFF_LINES = 6;
 export const STAFF_HEIGHT = LINE_GAP * (STAFF_LINES - 1);
 export const MEASURE_PAD = 14;
-export const SYSTEM_SPACING = 124;
 export const STEM_SPACE = 26;
+/** Vertical gap between a system's beam baseline and the next staff. */
+export const SYSTEM_GAP = 28;
+/** Height reserved above a system that carries chord diagrams. */
+export const CHORD_AREA = 88;
 
 /** Natural column width for each duration when writing by hand. */
 const BASE_WIDTH: Record<Duration, number> = { 1: 74, 2: 50, 4: 34, 8: 25, 16: 18, 32: 15 };
@@ -72,20 +77,25 @@ export interface LayoutOptions {
 
 export function layoutScore(score: Score, opts: LayoutOptions = {}): ScoreLayout {
   const hasTitle = !!(score.title || score.artist);
-  const headerHeight = hasTitle ? 116 : 92;
+  const hasMetaExtra = !!(score.key?.trim() || (score.capo ?? 0) > 0);
+  const headerHeight = (hasTitle ? 116 : 92) + (hasMetaExtra ? 18 : 0);
   const perRow = Math.max(1, Math.min(8, opts.measuresPerRow ?? 4));
-  const contentLeft = MARGIN_X + CLEF_WIDTH;
   const contentRight = PAGE_WIDTH - MARGIN_X;
-  const avail = contentRight - contentLeft;
 
   const systems: SystemLayout[] = [];
   let si = 0;
+  let y = headerHeight;
 
   for (let start = 0; start < score.measures.length; start += perRow) {
     const slice = score.measures.slice(start, start + perRow);
+    const hasChords = slice.some((m) => (m.chords?.length ?? 0) > 0);
+    if (hasChords) y += CHORD_AREA;
+
+    // The first system reserves room for the time signature, the rest start at the clef.
+    const contentLeft = MARGIN_X + CLEF_WIDTH + (si === 0 ? TIME_SIG_WIDTH : 0);
+    const avail = contentRight - contentLeft;
     // Equal-width measures per system, so the page is justified like the reference tab.
     const targetWidth = avail / slice.length;
-    const y = headerHeight + si * SYSTEM_SPACING;
 
     let x = contentLeft;
     const measures: MeasureLayout[] = [];
@@ -105,6 +115,7 @@ export function layoutScore(score: Score, opts: LayoutOptions = {}): ScoreLayout
     });
 
     systems.push({ index: si, x: MARGIN_X, y, width: x, measures });
+    y += STAFF_HEIGHT + STEM_SPACE + SYSTEM_GAP;
     si += 1;
   }
 
