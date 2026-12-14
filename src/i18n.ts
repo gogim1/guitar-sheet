@@ -9,8 +9,6 @@ const en = {
   documentTitle: 'Guitar Tab Sheet',
   appTitle: 'Guitar Tab Sheet',
   appSubtitle: 'Tablature editor · PNG export · text round-trip',
-  languageButton: '中文',
-  languageTitle: 'Switch to Chinese',
 
   topbar: {
     import: 'Import',
@@ -22,7 +20,7 @@ const en = {
 
   views: {
     editor: 'Score',
-    extras: 'Text & files',
+    extras: 'Text tab',
   },
 
   durations: { 1: '1', 2: '1/2', 4: '1/4', 8: '1/8', 16: '1/16', 32: '1/32' } as Record<Duration, string>,
@@ -76,7 +74,6 @@ const en = {
     undoTitle: 'Undo (Ctrl+Z)',
     redo: 'Redo',
     redoTitle: 'Redo (Ctrl+Shift+Z)',
-    newScore: 'New',
   },
 
   keypad: {
@@ -112,23 +109,18 @@ const en = {
   },
 
   dslPanel: {
-    heading: 'Text / DSL',
+    heading: 'Score text',
     placeholder: 'Generated from the score, or paste text and apply',
     apply: 'Apply to score',
     generate: 'Generate from score',
     sample: 'Sample',
-  },
-
-  files: {
-    heading: 'Files',
-    downloadDsl: 'Download DSL',
-    downloadJson: 'Download JSON',
     import: 'Import file',
-    pngHint: 'Exported PNGs embed the DSL text: drag a PNG back into Import to restore an editable score.',
+    copy: 'Copy text',
+    pngHint: 'Exported PNGs carry this text inside the image: drop a PNG back into Import to restore an editable score.',
   },
 
   help: {
-    syntaxSummary: 'DSL syntax',
+    syntaxSummary: 'Text tab syntax',
     example: `title: Song title
 artist: Artist
 tempo: 90
@@ -161,10 +153,11 @@ chords:
   },
 
   toast: {
+    copied: 'Score text copied',
+    copyFailed: 'Copy failed, long-press the text box to copy it manually',
     parseFailed: 'Parse failed: {msg}',
     exported: 'PNG exported (score text embedded)',
     exportFailed: 'Export failed: {msg}',
-    downloaded: 'Downloaded {name}',
     pngNoMeta: 'This PNG has no embedded tab text',
     restoredPng: 'Score restored from PNG metadata',
     invalidJson: 'That JSON is not a valid score file',
@@ -173,7 +166,6 @@ chords:
     importFailed: 'Import failed: {msg}',
     shareCopied: 'Share link copied',
     shareManual: 'Share link generated — copy it from the address bar',
-    newConfirm: 'Clear the current score and start a new one?',
   },
 
   dslErrors: {
@@ -194,8 +186,6 @@ const zh: Dict = {
   documentTitle: '吉他指弹谱',
   appTitle: '吉他指弹谱',
   appSubtitle: '六线谱编写 · PNG 导出 · 文本往返',
-  languageButton: 'EN',
-  languageTitle: '切换到英文',
 
   topbar: {
     import: '导入',
@@ -207,7 +197,7 @@ const zh: Dict = {
 
   views: {
     editor: '谱面',
-    extras: '文本与文件',
+    extras: '文字谱',
   },
 
   durations: { 1: '全', 2: '二分', 4: '四分', 8: '八分', 16: '十六', 32: '三二' } as Record<Duration, string>,
@@ -261,7 +251,6 @@ const zh: Dict = {
     undoTitle: '撤销 Ctrl+Z',
     redo: '重做',
     redoTitle: '重做 Ctrl+Shift+Z',
-    newScore: '新建',
   },
 
   keypad: {
@@ -297,23 +286,18 @@ const zh: Dict = {
   },
 
   dslPanel: {
-    heading: '文本 / DSL',
+    heading: '谱面文字',
     placeholder: '从谱面生成，或粘贴文本后应用',
     apply: '应用到谱面',
     generate: '从谱面生成',
     sample: '示例',
-  },
-
-  files: {
-    heading: '文件',
-    downloadDsl: '下载 DSL',
-    downloadJson: '下载 JSON',
     import: '导入文件',
-    pngHint: '导出的 PNG 里内嵌了 DSL 文本：把 PNG 拖回「导入」即可还原成可编辑的谱子。',
+    copy: '复制文字',
+    pngHint: '导出的 PNG 里带着这段文字：把 PNG 拖回「导入」即可还原成可编辑的谱子。',
   },
 
   help: {
-    syntaxSummary: 'DSL 语法',
+    syntaxSummary: '文字谱写法',
     example: `title: 曲名
 artist: 作者
 tempo: 90
@@ -346,10 +330,11 @@ chords:
   },
 
   toast: {
+    copied: '谱面文字已复制',
+    copyFailed: '复制失败，请长按文本框手动复制',
     parseFailed: '解析失败：{msg}',
     exported: 'PNG 已导出（含谱面文本）',
     exportFailed: '导出失败：{msg}',
-    downloaded: '已下载 {name}',
     pngNoMeta: '这张 PNG 里没有内嵌的谱面文本',
     restoredPng: '已从 PNG 元信息还原谱面',
     invalidJson: 'JSON 不是有效的谱面文件',
@@ -358,7 +343,6 @@ chords:
     importFailed: '导入失败：{msg}',
     shareCopied: '分享链接已复制',
     shareManual: '分享链接已生成，请从地址栏复制',
-    newConfirm: '清空当前谱面并新建？',
   },
 
   dslErrors: {
@@ -403,7 +387,7 @@ export function formatParseError(error: ParseError, t: Dict): string {
 
 const LANG_KEY = 'guitar-sheet:lang';
 
-/** A saved choice wins; on the first visit follow the browser language (default en). */
+/** A saved choice wins; otherwise follow the browser language (default en). */
 export function loadLang(): Lang {
   try {
     const saved = localStorage.getItem(LANG_KEY);
@@ -413,12 +397,4 @@ export function loadLang(): Lang {
   }
   const preferred = typeof navigator !== 'undefined' ? navigator.language : '';
   return /^zh/i.test(preferred) ? 'zh' : 'en';
-}
-
-export function saveLang(lang: Lang): void {
-  try {
-    localStorage.setItem(LANG_KEY, lang);
-  } catch {
-    /* ignore storage failures (private mode) */
-  }
 }

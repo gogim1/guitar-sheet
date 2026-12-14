@@ -357,7 +357,7 @@ details.panel.collapsible[open] > summary {
   margin-bottom: 10px;
 }
 
-/* Secondary page: DSL text, files and help live here. */
+/* Secondary page: the editable score text plus the syntax cheatsheet. */
 .extras-scroll {
   flex: 1;
   overflow: auto;
@@ -371,13 +371,6 @@ details.panel.collapsible[open] > summary {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.extras-split {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 14px;
-  align-items: start;
 }
 
 .field {
@@ -452,13 +445,40 @@ details.panel.collapsible[open] > summary {
   font: 11.5px/1.55 var(--mono);
   border: 1px solid #dcd6ca;
   border-radius: 8px;
-  padding: 8px;
+  /* Right padding clears the copy button pinned to the corner. */
+  padding: 8px 34px 8px 8px;
   /* Height follows the text (auto-grow in App), so an empty box stays small. */
   min-height: 84px;
   max-height: 60vh;
   resize: none;
   overflow-y: auto;
   background: #fdfcf9;
+  color: var(--ink);
+}
+
+.dsl-wrap {
+  position: relative;
+}
+
+.copy-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid #e2dbcd;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #7a7368;
+  cursor: pointer;
+}
+
+.copy-btn:hover {
+  background: #f0ead9;
   color: var(--ink);
 }
 

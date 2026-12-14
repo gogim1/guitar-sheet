@@ -13,7 +13,7 @@ A static web app for writing and editing pure guitar tablature (Guitar Pro "TAB 
 - Click a cell to place the cursor and type frets on the keyboard; the text DSL round-trips both ways
 - Export PNG (2× resolution, white background, automatic height) with the DSL embedded in the PNG metadata
 - Autosave to localStorage, shareable URL, WebAudio preview
-- UI available in English and Chinese, switchable at runtime
+- UI follows the browser language (English / Chinese)
 
 Tech: Vite + React + TypeScript with a custom SVG renderer (no third-party notation library).
 
@@ -94,7 +94,7 @@ Exported PNGs carry an `iTXt` chunk right after `IHDR`, with the keyword `Guitar
 
 ## Language
 
-The UI ships in English and Chinese. On the first visit the interface follows the browser language (falling back to English); afterwards a saved choice in `localStorage` wins. The top-bar language button switches at runtime. All UI strings live in [`src/i18n.ts`](src/i18n.ts); DSL parse errors are language-neutral codes that the UI formats for the active locale.
+The UI ships in English and Chinese and picks the language from the browser on load (falling back to English); a value already stored in `localStorage` still wins. There is no manual switcher. All UI strings live in [`src/i18n.ts`](src/i18n.ts); DSL parse errors are language-neutral codes that the UI formats for the active locale.
 
 ## Known limitations
 

@@ -8,7 +8,7 @@ import { downloadBlob, safeFilename, svgToPngBlob } from './lib/png';
 import { dslFromPng } from './lib/pngMeta';
 import { isScore, loadFromHash, loadSaved, saveScore, shareUrl } from './lib/storage';
 import { playScore, type Playback } from './lib/audio';
-import { fill, formatParseError, loadLang, messages, saveLang, type Lang } from './i18n';
+import { fill, formatParseError, loadLang, messages, type Lang } from './i18n';
 
 const DURATION_ORDER: Duration[] = [32, 16, 8, 4, 2, 1];
 
@@ -103,7 +103,7 @@ function NumberField({
 }
 
 export default function App() {
-  const [lang, setLang] = useState<Lang>(loadLang);
+  const [lang] = useState<Lang>(loadLang);
   const t = messages(lang);
 
   const [score, setScore] = useState<Score>(initialScore);
@@ -214,9 +214,8 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chordAtCursor?.id, cursor.m, cursor.c]);
 
-  // Persist the language choice and mirror it onto the document.
+  // Mirror the language onto the document; it follows the browser, so nothing to persist.
   useEffect(() => {
-    saveLang(lang);
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     document.title = t.documentTitle;
   }, [lang, t]);
@@ -548,9 +547,16 @@ export default function App() {
     }
   }
 
-  function downloadText(filename: string, text: string, type: string) {
-    downloadBlob(new Blob([text], { type }), filename);
-    showToast(fill(t.toast.downloaded, { name: filename }));
+  /** Copy the text box contents, falling back to the text generated from the score. */
+  async function copyDsl() {
+    const text = dslText || serializeScore(scoreRef.current);
+    try {
+      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text);
+      showToast(t.toast.copied);
+    } catch {
+      showToast(t.toast.copyFailed);
+    }
   }
 
   async function handleFiles(files: FileList | null) {
@@ -609,15 +615,6 @@ export default function App() {
       setPlaying(false);
     });
     setPlaying(true);
-  }
-
-  function newScore() {
-    if (!window.confirm(t.toast.newConfirm)) return;
-    const next = defaultScore();
-    apply(next);
-    setDslText('');
-    setDslErrors([]);
-    setCursor({ m: 0, c: 0, s: 6 });
   }
 
   /* -------------------------------- Keyboard input -------------------------------- */
@@ -776,15 +773,6 @@ export default function App() {
           <button type="button" className="btn primary" onClick={() => void exportPng()}>
             {t.topbar.exportPng}
           </button>
-          <button
-            type="button"
-            className="btn ghost lang-btn"
-            onClick={() => setLang(lang === 'en' ? 'zh' : 'en')}
-            title={t.languageTitle}
-            lang={lang === 'en' ? 'zh-CN' : 'en'}
-          >
-            {t.languageButton}
-          </button>
         </div>
       </header>
 
@@ -931,9 +919,6 @@ export default function App() {
               <button type="button" className="tool-btn" onClick={redo} title={t.toolbar.redoTitle}>
                 {t.toolbar.redo}
               </button>
-              <button type="button" className="tool-btn" onClick={newScore}>
-                {t.toolbar.newScore}
-              </button>
             </div>
           </div>
 
@@ -1077,15 +1062,29 @@ export default function App() {
         <div className="extras">
           <section className="panel">
             <h2>{t.dslPanel.heading}</h2>
-            <textarea
-              ref={dslRef}
-              className="dsl-text"
-              value={dslText}
-              onChange={(e) => setDslText(e.target.value)}
-              rows={2}
-              spellCheck={false}
-              placeholder={t.dslPanel.placeholder}
-            />
+            <div className="dsl-wrap">
+              <textarea
+                ref={dslRef}
+                className="dsl-text"
+                value={dslText}
+                onChange={(e) => setDslText(e.target.value)}
+                rows={2}
+                spellCheck={false}
+                placeholder={t.dslPanel.placeholder}
+              />
+              <button
+                type="button"
+                className="copy-btn"
+                onClick={() => void copyDsl()}
+                title={t.dslPanel.copy}
+                aria-label={t.dslPanel.copy}
+              >
+                <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.3">
+                  <rect x="5.5" y="2.5" width="8" height="9" rx="1.5" />
+                  <path d="M10.5 5.5H4.5A1.5 1.5 0 0 0 3 7v6.5A1.5 1.5 0 0 0 4.5 15H9" />
+                </svg>
+              </button>
+            </div>
             {dslErrors.length > 0 ? (
               <ul className="error-list">
                 {dslErrors.slice(0, 5).map((err, i) => (
@@ -1103,44 +1102,30 @@ export default function App() {
               <button type="button" className="btn ghost" onClick={() => applyDsl(SAMPLE_DSL)}>
                 {t.dslPanel.sample}
               </button>
+              <label className="btn ghost file-label">
+                {t.dslPanel.import}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".png,.json,.txt,.tab,text/plain"
+                  onChange={(e) => void handleFiles(e.target.files)}
+                />
+              </label>
             </div>
+            <p className="hint">{t.dslPanel.pngHint}</p>
           </section>
 
-          <div className="extras-split">
-            <section className="panel">
-              <h2>{t.files.heading}</h2>
-              <div className="btn-row">
-                <label className="btn ghost file-label">
-                  {t.files.import}
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".png,.json,.txt,.tab,text/plain"
-                    onChange={(e) => void handleFiles(e.target.files)}
-                  />
-                </label>
-                <button type="button" className="btn ghost" onClick={() => downloadText(`${safeFilename(score.title)}.txt`, serializeScore(score), 'text/plain')}>
-                  {t.files.downloadDsl}
-                </button>
-                <button type="button" className="btn ghost" onClick={() => downloadText(`${safeFilename(score.title)}.json`, JSON.stringify(score, null, 2), 'application/json')}>
-                  {t.files.downloadJson}
-                </button>
-              </div>
-              <p className="hint">{t.files.pngHint}</p>
-            </section>
-
-            <section className="panel">
-              <h2>{t.help.syntaxSummary}</h2>
-              <div className="help">
-                <pre>{t.help.example}</pre>
-                <ul>
-                  {t.help.items.map((item, i) => (
-                    <li key={i}>{rich(item)}</li>
-                  ))}
-                </ul>
-              </div>
-            </section>
-          </div>
+          <section className="panel">
+            <h2>{t.help.syntaxSummary}</h2>
+            <div className="help">
+              <pre>{t.help.example}</pre>
+              <ul>
+                {t.help.items.map((item, i) => (
+                  <li key={i}>{rich(item)}</li>
+                ))}
+              </ul>
+            </div>
+          </section>
         </div>
       </div>
       )}
