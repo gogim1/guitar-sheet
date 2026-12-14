@@ -1,8 +1,10 @@
 import { OPEN_MIDI } from '../model/score';
-import type { Score } from '../model/types';
+import type { LinkType, Note, Score } from '../model/types';
+import { renderPluck } from './pluck';
 
 let ctx: AudioContext | null = null;
-const bufferCache = new Map<string, AudioBuffer>();
+let room: AudioBuffer | null = null;
+const tones = new Map<string, AudioBuffer>();
 
 function audioContext(): AudioContext {
   if (!ctx) {
@@ -12,38 +14,145 @@ function audioContext(): AudioContext {
   return ctx;
 }
 
-/** Karplus-Strong plucked-string synthesis, cached per pitch. */
-function pluckBuffer(ac: AudioContext, midi: number): AudioBuffer {
+/** Deterministic 0..1 noise, so a repeated bar varies without being random on replay. */
+function jitter(n: number): number {
+  const v = Math.sin(n * 12.9898) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/** Longest tone kept in memory; longer notes are faded while still audible but quiet. */
+const MAX_TONE_SECONDS = 3.2;
+
+/** Low strings ring for seconds, high strings die away quickly. */
+function decayFor(freq: number): number {
+  return Math.min(MAX_TONE_SECONDS, Math.max(1.2, 4.4 * (110 / freq) ** 0.3));
+}
+
+function toneBuffer(ac: AudioContext, midi: number): AudioBuffer {
   const key = `${midi}@${ac.sampleRate}`;
-  const cached = bufferCache.get(key);
+  const cached = tones.get(key);
   if (cached) return cached;
 
   const freq = 440 * 2 ** ((midi - 69) / 12);
-  const seconds = 2.0;
-  const length = Math.floor(ac.sampleRate * seconds);
-  const buffer = ac.createBuffer(1, length, ac.sampleRate);
-  const data = buffer.getChannelData(0);
+  const data = renderPluck({
+    freq,
+    sampleRate: ac.sampleRate,
+    decay: decayFor(freq),
+    damping: Math.min(0.82, Math.max(0.55, 0.8 - 0.0045 * (midi - 40))),
+    brightness: Math.min(0.9, Math.max(0.2, 0.2 + (midi - 40) / 42)),
+    position: 0.19,
+    seed: 1000 + midi * 7919,
+  });
 
-  const period = Math.max(2, Math.round(ac.sampleRate / freq));
-  const ring = new Float32Array(period);
-  for (let i = 0; i < period; i += 1) ring[i] = Math.random() * 2 - 1;
-
-  const decay = 0.9965;
-  for (let i = 0; i < length; i += 1) {
-    const idx = i % period;
-    const next = ring[(idx + 1) % period];
-    data[i] = ring[idx];
-    ring[idx] = decay * 0.5 * (ring[idx] + next);
-  }
-
-  // Fade out the tail to avoid clicks.
-  const fade = Math.floor(ac.sampleRate * 0.15);
-  for (let i = 0; i < fade && i < length; i += 1) {
-    data[length - 1 - i] *= i / fade;
-  }
-
-  bufferCache.set(key, buffer);
+  const buffer = ac.createBuffer(1, data.length, ac.sampleRate);
+  // Copy into a fresh buffer: TS 5.7+ types Float32Array over ArrayBuffer only.
+  buffer.copyToChannel(new Float32Array(data), 0);
+  tones.set(key, buffer);
   return buffer;
+}
+
+function biquad(
+  ac: AudioContext,
+  type: BiquadFilterType,
+  frequency: number,
+  gain = 0,
+  q = 0.7,
+): BiquadFilterNode {
+  const node = ac.createBiquadFilter();
+  node.type = type;
+  node.frequency.value = frequency;
+  node.Q.value = q;
+  node.gain.value = gain;
+  return node;
+}
+
+/** A small room: decorrelated noise bursts with a smooth decay. */
+function roomImpulse(ac: AudioContext): AudioBuffer {
+  if (room) return room;
+  const seconds = 1.6;
+  const length = Math.floor(ac.sampleRate * seconds);
+  const preDelay = Math.floor(ac.sampleRate * 0.02);
+  const buffer = ac.createBuffer(2, length, ac.sampleRate);
+  let seed = 20240214;
+
+  for (let ch = 0; ch < 2; ch += 1) {
+    const data = buffer.getChannelData(ch);
+    let previous = 0;
+    let energy = 0;
+    for (let i = preDelay; i < length; i += 1) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      const noise = (seed / 4294967296) * 2 - 1;
+      // One-pole low-pass: the room gets darker as the tail decays.
+      previous += 0.42 * (noise - previous);
+      const t = (i - preDelay) / (length - preDelay);
+      data[i] = previous * (1 - t) ** 2.8;
+      energy += data[i] * data[i];
+    }
+    // Energy-normalise: a convolution then leaves the level roughly unchanged.
+    const scale = energy > 0 ? 1 / Math.sqrt(energy) : 0;
+    for (let i = 0; i < length; i += 1) data[i] *= scale;
+  }
+
+  room = buffer;
+  return buffer;
+}
+
+interface Bus {
+  /** Note voices attach here. */
+  mix: GainNode;
+  /** Master fader, used for click-free stop and teardown. */
+  out: GainNode;
+}
+
+/**
+ * Build the shared output path: body resonances, a soft limiter so stacked notes
+ * never clip, and a touch of room so the strings do not sound like a test tone.
+ */
+function buildBus(ac: AudioContext): Bus {
+  const mix = ac.createGain();
+  mix.gain.value = 1;
+
+  const body: BiquadFilterNode[] = [
+    biquad(ac, 'highpass', 55, 0, 0.6),
+    biquad(ac, 'peaking', 110, 2.5, 1.1),
+    biquad(ac, 'peaking', 210, 2.5, 1.3),
+    biquad(ac, 'peaking', 430, 1.5, 1.6),
+    biquad(ac, 'peaking', 1150, -2.5, 1.2),
+    biquad(ac, 'highshelf', 3400, -2, 0.7),
+    biquad(ac, 'lowpass', 9500, 0, 0.6),
+  ];
+
+  const limiter = ac.createDynamicsCompressor();
+  limiter.threshold.value = -10;
+  limiter.knee.value = 8;
+  limiter.ratio.value = 3.5;
+  limiter.attack.value = 0.004;
+  limiter.release.value = 0.22;
+
+  const out = ac.createGain();
+  out.gain.value = 0.85;
+  out.connect(ac.destination);
+
+  let tail: AudioNode = mix;
+  for (const node of body) {
+    tail.connect(node);
+    tail = node;
+  }
+  tail.connect(limiter);
+  limiter.connect(out);
+
+  const send = ac.createGain();
+  send.gain.value = 0.55;
+  const convolver = ac.createConvolver();
+  convolver.buffer = roomImpulse(ac);
+  const wet = ac.createGain();
+  wet.gain.value = 0.32;
+  mix.connect(send);
+  send.connect(convolver);
+  convolver.connect(wet);
+  wet.connect(out);
+
+  return { mix, out };
 }
 
 export interface Playback {
@@ -51,58 +160,159 @@ export interface Playback {
   durationMs: number;
 }
 
+interface Voice {
+  gain: GainNode;
+  source: AudioBufferSourceNode;
+}
+
 /** Play the score from the given measure. */
 export function playScore(score: Score, startMeasure: number, onEnd?: () => void): Playback {
   const ac = audioContext();
   void ac.resume();
 
-  const master = ac.createGain();
-  master.gain.value = 0.7;
-  master.connect(ac.destination);
-
-  const secPerQuarter = 60 / score.tempo;
-  const start = Math.max(0, Math.min(startMeasure, score.measures.length - 1));
+  const bus = buildBus(ac);
   const sources: AudioBufferSourceNode[] = [];
-  let t = ac.currentTime + 0.1;
+  /** Latest voice per string, plus the link that decides how the next note starts. */
+  const byString = new Map<number, { voices: Voice[]; link?: LinkType; midi: number }>();
+
+  const secondsPerQuarter = 60 / score.tempo;
+  const capo = Math.max(0, Math.round(score.capo ?? 0));
+  const startTime = ac.currentTime + 0.15;
+  const start = Math.max(0, Math.min(startMeasure, score.measures.length - 1));
+  const panFor = (stringNo: number) => Math.max(-0.6, Math.min(0.6, (stringNo - 3.5) * 0.07));
+  let measureAt = startTime;
+  let soundingUntil = startTime;
 
   for (let mi = start; mi < score.measures.length; mi += 1) {
-    for (const col of score.measures[mi].columns) {
-      const dur = (4 / col.duration) * (col.dotted ? 1.5 : 1) * secPerQuarter;
-      for (const note of col.notes) {
-        if (note.fret === 'x') continue;
-        const midi = OPEN_MIDI[note.string - 1] + note.fret;
-        if (midi < 24 || midi > 108) continue;
-        const src = ac.createBufferSource();
-        src.buffer = pluckBuffer(ac, midi);
+    const measure = score.measures[mi];
+    let offset = 0; // quarter notes elapsed inside the measure
+
+    for (let ci = 0; ci < measure.columns.length; ci += 1) {
+      const column = measure.columns[ci];
+      const span = (4 / column.duration) * (column.dotted ? 1.5 : 1);
+      const at = measureAt + offset * secondsPerQuarter;
+
+      // Accent the beat, the off-beat a little less: it keeps time audible.
+      const onBeat = Math.abs(offset - Math.round(offset)) < 1e-6;
+      const onHalfBeat = Math.abs(offset * 2 - Math.round(offset * 2)) < 1e-6;
+      const accent = onBeat ? 1 : onHalfBeat ? 0.88 : 0.78;
+
+      const sounding = (note: Note) =>
+        OPEN_MIDI[note.string - 1] + (typeof note.fret === 'number' ? note.fret : 0) + capo;
+      const notes = column.notes.filter((note) => note.fret !== 'x');
+      const spread = column.arpeggio ? 0.035 : 0;
+      // A rolled chord speaks from the lowest string up.
+      const ordered = spread > 0 ? [...notes].sort((a, b) => sounding(a) - sounding(b)) : notes;
+
+      for (let ni = 0; ni < ordered.length; ni += 1) {
+        const note = ordered[ni];
+        const midi = sounding(note);
+        if (midi < 21 || midi > 108) continue;
+        const when = at + ni * spread;
+        const buffer = toneBuffer(ac, midi);
+        const previous = byString.get(note.string);
+
+        // A tie means the string keeps ringing: nothing new is plucked here.
+        if (previous?.link === 'tie' && previous.midi === midi) {
+          // Carry the chain forward so only the last tied note is re-struck.
+          byString.set(note.string, { voices: previous.voices, link: note.tech?.link, midi });
+          continue;
+        }
+
+        // A hammer-on or pull-off changes pitch without a fresh pick stroke, so
+        // the string is damped abruptly and re-struck much more softly.
+        const slurred = previous?.link === 'hammer' || previous?.link === 'pull';
+        if (previous) {
+          for (const voice of previous.voices) {
+            voice.gain.gain.cancelScheduledValues(when);
+            voice.gain.gain.setTargetAtTime(0, when, slurred ? 0.004 : 0.008);
+            try {
+              voice.source.stop(when + 0.06);
+            } catch {
+              /* already finished */
+            }
+          }
+        }
+
         const gain = ac.createGain();
-        gain.gain.value = 0.32;
-        src.connect(gain);
-        gain.connect(master);
-        src.start(t);
-        sources.push(src);
+        const lift = slurred ? 0.45 : 1;
+        const level = 0.3 * accent * lift * (0.94 + 0.06 * jitter(mi * 97 + ci * 31 + note.string));
+        gain.gain.setValueAtTime(0, when);
+        gain.gain.linearRampToValueAtTime(level, when + (slurred ? 0.003 : 0.006));
+
+        const source = ac.createBufferSource();
+        source.buffer = buffer;
+        // A few cents of drift keeps repeated notes from sounding mechanical.
+        source.playbackRate.value = 2 ** (((jitter(mi * 13 + ci * 7 + note.string) * 2 - 1) * 4) / 1200);
+        source.connect(gain);
+
+        let tail: AudioNode = gain;
+        if (typeof ac.createStereoPanner === 'function') {
+          const panner = ac.createStereoPanner();
+          panner.pan.value = panFor(note.string);
+          gain.connect(panner);
+          tail = panner;
+        }
+        tail.connect(bus.mix);
+
+        source.start(when);
+        sources.push(source);
+        byString.set(note.string, {
+          voices: [...(previous?.voices ?? []), { gain, source }],
+          link: note.tech?.link,
+          midi,
+        });
+        soundingUntil = Math.max(soundingUntil, when + buffer.duration);
       }
-      t += dur;
+
+      offset += span;
     }
+    measureAt += offset * secondsPerQuarter;
   }
 
-  const durationMs = Math.max(0, (t - ac.currentTime) * 1000);
+  // Let the final chord ring, but not for the full tone length on short scores.
+  const ending = Math.min(soundingUntil, measureAt + 1.5);
+  const durationMs = Math.max(0, (Math.max(ending, measureAt) - ac.currentTime) * 1000);
+  let finished = false;
+
+  const teardown = () => {
+    for (const source of sources) {
+      try {
+        source.stop();
+      } catch {
+        /* already finished */
+      }
+    }
+    bus.mix.disconnect();
+    bus.out.disconnect();
+  };
+
   const timer = window.setTimeout(() => {
-    master.disconnect();
+    finished = true;
+    // Let the room tail die out instead of cutting it.
+    bus.out.gain.setTargetAtTime(0, ac.currentTime, 0.08);
+    window.setTimeout(teardown, 400);
     onEnd?.();
-  }, durationMs + 300);
+  }, durationMs + 150);
 
   return {
     durationMs,
     stop: () => {
+      if (finished) return;
+      finished = true;
       window.clearTimeout(timer);
-      for (const src of sources) {
+      const now = ac.currentTime;
+      bus.out.gain.cancelScheduledValues(now);
+      bus.out.gain.setValueAtTime(bus.out.gain.value, now);
+      bus.out.gain.setTargetAtTime(0, now, 0.02);
+      for (const source of sources) {
         try {
-          src.stop();
+          source.stop(now + 0.12);
         } catch {
-          /* already stopped */
+          /* already finished */
         }
       }
-      master.disconnect();
+      window.setTimeout(teardown, 250);
     },
   };
 }
