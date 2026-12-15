@@ -51,9 +51,8 @@ export function defaultScore(): Score {
   };
 }
 
-/** Sample score: a short fingerstyle arpeggio study. */
-export const SAMPLE_DSL = `# Sample score — paste it into the text box below and tweak
-title: Fingerstyle Study No.1
+/** Sample score: a short fingerstyle arpeggio study. Shown in the empty text tab as a placeholder. */
+export const SAMPLE_DSL = `title: Fingerstyle Study No.1
 artist: Tab Sheet
 tempo: 84
 time: 4/4

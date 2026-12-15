@@ -68,3 +68,16 @@ export interface Cursor {
   /** String number 1..6 */
   s: number;
 }
+
+/** A position in the score's reading order: measure plus column. */
+export interface SelectionPoint {
+  m: number;
+  c: number;
+}
+
+/** A rectangle-like selection of columns or chord diagrams. */
+export interface ScoreSelection {
+  kind: 'columns' | 'chords';
+  from: SelectionPoint;
+  to: SelectionPoint;
+}

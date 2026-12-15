@@ -1,9 +1,10 @@
+import { useEffect, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { ChordDiagram, Note, Score } from '../model/types';
-import type { Cursor } from '../model/types';
+import type { ChordDiagram, Column, Cursor, Note, Score, ScoreSelection, SelectionPoint } from '../model/types';
 import { chordBaseFret } from '../model/score';
-import type { MeasureLayout, ScoreLayout, SystemLayout } from './layout';
+import type { ColumnLayout, MeasureLayout, ScoreLayout, SystemLayout } from './layout';
 import {
+  CHORD_AREA,
   CLEF_WIDTH,
   LINE_GAP,
   MARGIN_X,
@@ -24,8 +25,10 @@ interface TabSvgProps {
   score: Score;
   layout: ScoreLayout;
   cursor: Cursor | null;
+  selection: ScoreSelection | null;
   svgRef: React.RefObject<SVGSVGElement>;
   onCellClick: (m: number, c: number, s: number) => void;
+  onSelect: (selection: ScoreSelection | null) => void;
 }
 
 function noteLabel(n: Note): string {
@@ -219,67 +222,89 @@ function ArpLayer({ score, system }: { score: Score; system: SystemLayout }) {
   return <g className="arp-layer">{nodes}</g>;
 }
 
-/** Links between notes: hammer-on, pull-off, slides and ties. */
+/** Links between notes: hammer-on, pull-off, slides and ties. A tie may run past a bar line. */
 function LinkLayer({ score, system }: { score: Score; system: SystemLayout }) {
   const nodes: React.ReactNode[] = [];
+  // Flatten the system's columns so a link can find its target in the next measure.
+  const seq: { ml: MeasureLayout; ci: number; cl: ColumnLayout; col: Column }[] = [];
   for (const ml of system.measures) {
     const measure = score.measures[ml.index];
     if (!measure) continue;
     measure.columns.forEach((col, ci) => {
-      const next = measure.columns[ci + 1];
-      if (!next) return;
-      const a = ml.columns[ci];
-      const b = ml.columns[ci + 1];
-      if (!a || !b) return;
-      for (const n of col.notes) {
-        const link = n.tech?.link;
-        if (!link) continue;
-        const target = next.notes.find((x) => x.string === n.string);
-        if (!target) continue;
-        const y = noteY(n.string, system.y);
-        const mid = (a.x + b.x) / 2;
+      const cl = ml.columns[ci];
+      if (cl) seq.push({ ml, ci, cl, col });
+    });
+  }
+  const lastMeasure = system.measures[system.measures.length - 1];
+  const systemRight = lastMeasure ? lastMeasure.x + lastMeasure.width - 4 : 0;
+
+  seq.forEach((cur, idx) => {
+    const next = seq[idx + 1];
+    for (const n of cur.col.notes) {
+      const link = n.tech?.link;
+      if (!link) continue;
+      const y = noteY(n.string, system.y);
+      if (!next) {
+        // Tie headed into the next system: leave an open arc toward the right edge.
         if (link === 'tie') {
           nodes.push(
             <path
-              key={`tie-${ml.index}-${ci}-${n.string}`}
-              d={`M ${a.x + 6} ${y - 7} Q ${mid} ${y - 17} ${b.x - 6} ${y - 7}`}
+              key={`tie-open-${cur.ml.index}-${cur.ci}-${n.string}`}
+              d={`M ${cur.cl.x + 6} ${y - 7} Q ${(cur.cl.x + 6 + systemRight) / 2} ${y - 15} ${systemRight} ${y - 4}`}
               fill="none"
               stroke={INK}
               strokeWidth={1.1}
             />,
           );
-        } else if (link === 'slideUp' || link === 'slideDown') {
-          const dir = link === 'slideUp' ? 1 : -1;
-          nodes.push(
-            <line
-              key={`sl-${ml.index}-${ci}-${n.string}`}
-              x1={a.x + 7}
-              y1={y + dir * 6}
-              x2={b.x - 7}
-              y2={y - dir * 6}
-              stroke={INK}
-              strokeWidth={1}
-            />,
-          );
-        } else {
-          nodes.push(
-            <g key={`hp-${ml.index}-${ci}-${n.string}`}>
-              <path
-                d={`M ${a.x + 7} ${y - 8} Q ${mid} ${y - 16} ${b.x - 7} ${y - 8}`}
-                fill="none"
-                stroke={INK}
-                strokeWidth={0.9}
-                opacity={0.75}
-              />
-              <text x={mid} y={y + 4} fontFamily={MONO} fontSize={10} fill={INK} textAnchor="middle">
-                {link === 'hammer' ? 'h' : 'p'}
-              </text>
-            </g>,
-          );
         }
+        continue;
       }
-    });
-  }
+      const target = next.col.notes.find((x) => x.string === n.string);
+      if (!target) continue;
+      const a = cur.cl;
+      const b = next.cl;
+      const mid = (a.x + b.x) / 2;
+      if (link === 'tie') {
+        nodes.push(
+          <path
+            key={`tie-${cur.ml.index}-${cur.ci}-${n.string}`}
+            d={`M ${a.x + 6} ${y - 7} Q ${mid} ${y - 17} ${b.x - 6} ${y - 7}`}
+            fill="none"
+            stroke={INK}
+            strokeWidth={1.1}
+          />,
+        );
+      } else if (link === 'slideUp' || link === 'slideDown') {
+        const dir = link === 'slideUp' ? 1 : -1;
+        nodes.push(
+          <line
+            key={`sl-${cur.ml.index}-${cur.ci}-${n.string}`}
+            x1={a.x + 7}
+            y1={y + dir * 6}
+            x2={b.x - 7}
+            y2={y - dir * 6}
+            stroke={INK}
+            strokeWidth={1}
+          />,
+        );
+      } else {
+        nodes.push(
+          <g key={`hp-${cur.ml.index}-${cur.ci}-${n.string}`}>
+            <path
+              d={`M ${a.x + 7} ${y - 8} Q ${mid} ${y - 16} ${b.x - 7} ${y - 8}`}
+              fill="none"
+              stroke={INK}
+              strokeWidth={0.9}
+              opacity={0.75}
+            />
+            <text x={mid} y={y + 4} fontFamily={MONO} fontSize={10} fill={INK} textAnchor="middle">
+              {link === 'hammer' ? 'h' : 'p'}
+            </text>
+          </g>,
+        );
+      }
+    }
+  });
   return <g className="link-layer">{nodes}</g>;
 }
 
@@ -370,18 +395,24 @@ function NoteLayer({ score, system }: { score: Score; system: SystemLayout }) {
   return <g className="note-layer">{nodes}</g>;
 }
 
-function ChordGlyph({ chord, x, staffTop }: { chord: ChordDiagram; x: number; staffTop: number }) {
+/** Left edge of a chord diagram grid, aligned with its anchor column. */
+function chordLeft(ml: MeasureLayout, chord: ChordDiagram): number {
+  const cl = ml.columns[Math.min(chord.column, ml.columns.length - 1)];
+  if (!cl) return ml.x + 6;
+  return Math.max(ml.x + 6, Math.min(ml.x + ml.width - 40, cl.x));
+}
+
+function ChordGlyph({ chord, left, staffTop }: { chord: ChordDiagram; left: number; staffTop: number }) {
   const width = 34;
   const height = 40;
   const gridTop = staffTop - 70;
-  const left = x - width / 2;
   const step = width / 5;
   const base = chordBaseFret(chord.frets);
   const nodes: React.ReactNode[] = [];
 
   if (chord.name) {
     nodes.push(
-      <text key="name" x={x} y={gridTop - 17} fontFamily={SANS} fontSize={10.5} fontWeight={600} fill={INK} textAnchor="middle">
+      <text key="name" x={left + width / 2} y={gridTop - 17} fontFamily={SANS} fontSize={10.5} fontWeight={600} fill={INK} textAnchor="middle">
         {chord.name}
       </text>,
     );
@@ -445,12 +476,81 @@ function ChordLayer({ score, system }: { score: Score; system: SystemLayout }) {
     const measure = score.measures[ml.index];
     if (!measure?.chords?.length || ml.columns.length === 0) continue;
     for (const chord of measure.chords) {
-      const cl = ml.columns[Math.min(chord.column, ml.columns.length - 1)];
-      const x = Math.max(ml.x + 20, Math.min(ml.x + ml.width - 20, cl.x));
-      nodes.push(<ChordGlyph key={`chord-${ml.index}-${chord.id}`} chord={chord} x={x} staffTop={system.y} />);
+      // Left edge of the grid lines up with the column (the centre of the cursor box).
+      const left = chordLeft(ml, chord);
+      nodes.push(<ChordGlyph key={`chord-${ml.index}-${chord.id}`} chord={chord} left={left} staffTop={system.y} />);
     }
   }
   return <g className="chord-layer">{nodes}</g>;
+}
+
+/** Translucent boxes marking the mouse-drag selection (removed from PNG exports). */
+function SelectionLayer({
+  score,
+  selection,
+  system,
+}: {
+  score: Score;
+  selection: ScoreSelection | null;
+  system: SystemLayout;
+}) {
+  if (!selection) return null;
+  const cmp = (a: SelectionPoint, b: SelectionPoint) => (a.m !== b.m ? a.m - b.m : a.c - b.c);
+  const a = cmp(selection.from, selection.to) <= 0 ? selection.from : selection.to;
+  const b = cmp(selection.from, selection.to) <= 0 ? selection.to : selection.from;
+  const nodes: React.ReactNode[] = [];
+
+  if (selection.kind === 'columns') {
+    let left = Infinity;
+    let right = -Infinity;
+    for (const ml of system.measures) {
+      if (ml.index < a.m || ml.index > b.m) continue;
+      if (!score.measures[ml.index]) continue;
+      ml.columns.forEach((cl, ci) => {
+        if (ml.index === a.m && ci < a.c) return;
+        if (ml.index === b.m && ci > b.c) return;
+        left = Math.min(left, cl.x - cl.width / 2 - 1);
+        right = Math.max(right, cl.x + cl.width / 2 + 1);
+      });
+    }
+    if (left <= right) {
+      nodes.push(
+        <rect
+          key="sel-columns"
+          className="selection-box"
+          x={left}
+          y={system.y - 11}
+          width={right - left}
+          height={STAFF_HEIGHT + STEM_SPACE + 20}
+          rx={4}
+        />,
+      );
+    }
+  } else {
+    const gridTop = system.y - 70;
+    for (const ml of system.measures) {
+      if (ml.index < a.m || ml.index > b.m) continue;
+      const measure = score.measures[ml.index];
+      if (!measure?.chords?.length) continue;
+      for (const chord of measure.chords) {
+        if (ml.index === a.m && chord.column < a.c) continue;
+        if (ml.index === b.m && chord.column > b.c) continue;
+        const left = chordLeft(ml, chord);
+        nodes.push(
+          <rect
+            key={`sel-chord-${ml.index}-${chord.id}`}
+            className="selection-box"
+            x={left - 4}
+            y={gridTop - 25}
+            width={42}
+            height={69}
+            rx={4}
+          />,
+        );
+      }
+    }
+  }
+  return <g className="selection-layer">{nodes}</g>;
 }
 
 function Header({ score, layout }: { score: Score; layout: ScoreLayout }) {
@@ -495,20 +595,162 @@ function Header({ score, layout }: { score: Score; layout: ScoreLayout }) {
   );
 }
 
-export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: TabSvgProps) {
-  const handlePointer = (e: ReactPointerEvent<SVGRectElement>, m: number, c: number, staffTop: number) => {
-    e.preventDefault();
+export default function TabSvg({ score, layout, cursor, selection, svgRef, onCellClick, onSelect }: TabSvgProps) {
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => dragCleanupRef.current?.(), []);
+
+  const toSvgPoint = (clientX: number, clientY: number) => {
     const svg = svgRef.current;
-    if (!svg) return;
+    if (!svg) return null;
     const pt = svg.createSVGPoint();
-    pt.x = e.clientX;
-    pt.y = e.clientY;
+    pt.x = clientX;
+    pt.y = clientY;
     const matrix = svg.getScreenCTM();
-    if (!matrix) return;
-    const p = pt.matrixTransform(matrix.inverse());
+    if (!matrix) return null;
+    return pt.matrixTransform(matrix.inverse());
+  };
+
+  /** Nearest existing column to a point in the score, preferring the closest system. */
+  const pickColumn = (p: { x: number; y: number }): SelectionPoint | null => {
+    if (layout.systems.length === 0) return null;
+    let system = layout.systems[0];
+    let bestBand = Infinity;
+    for (const s of layout.systems) {
+      const top = s.y - 20;
+      const bottom = s.y + STAFF_HEIGHT + STEM_SPACE;
+      const dist = p.y < top ? top - p.y : p.y > bottom ? p.y - bottom : 0;
+      if (dist < bestBand) {
+        bestBand = dist;
+        system = s;
+      }
+    }
+    let best: SelectionPoint | null = null;
+    let bestDist = Infinity;
+    let fallback: SelectionPoint | null = null;
+    for (const ml of system.measures) {
+      if (!score.measures[ml.index]) continue;
+      if (!fallback) fallback = { m: ml.index, c: 0 };
+      for (let ci = 0; ci < ml.columns.length; ci += 1) {
+        const dist = Math.abs(p.x - ml.columns[ci].x);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = { m: ml.index, c: ci };
+        }
+      }
+    }
+    return best ?? fallback;
+  };
+
+  /** Nearest chord diagram to a point in the score. */
+  const pickChord = (p: { x: number; y: number }): SelectionPoint | null => {
+    let best: SelectionPoint | null = null;
+    let bestDist = Infinity;
+    for (const system of layout.systems) {
+      for (const ml of system.measures) {
+        const measure = score.measures[ml.index];
+        if (!measure?.chords?.length || ml.columns.length === 0) continue;
+        for (const chord of measure.chords) {
+          const cx = chordLeft(ml, chord) + 17;
+          const cy = system.y - 50;
+          const dist = Math.hypot(p.x - cx, (p.y - cy) * 0.6);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = { m: ml.index, c: Math.max(0, Math.min(measure.columns.length - 1, chord.column)) };
+          }
+        }
+      }
+    }
+    return best;
+  };
+
+  const startDrag = (
+    mode: ScoreSelection['kind'],
+    e: ReactPointerEvent<SVGRectElement>,
+    anchor: SelectionPoint,
+    onClick?: () => void,
+  ) => {
+    e.preventDefault();
+    svgRef.current?.focus();
+    dragCleanupRef.current?.();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let moved = false;
+    let lastKey = '';
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      dragCleanupRef.current = null;
+    };
+    const onMove = (ev: PointerEvent) => {
+      if (!moved) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+        moved = true;
+      }
+      const p = toSvgPoint(ev.clientX, ev.clientY);
+      if (!p) return;
+      const target = mode === 'columns' ? pickColumn(p) : pickChord(p);
+      if (!target) return;
+      const key = `${target.m}:${target.c}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      onSelect({ kind: mode, from: anchor, to: target });
+    };
+    const onUp = () => {
+      cleanup();
+      if (!moved) {
+        onSelect(null);
+        onClick?.();
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    dragCleanupRef.current = cleanup;
+  };
+
+  const handleStaffDown = (
+    e: ReactPointerEvent<SVGRectElement>,
+    m: number,
+    c: number,
+    staffTop: number,
+  ) => {
+    const p = toSvgPoint(e.clientX, e.clientY);
+    if (!p) return;
     const s = Math.max(1, Math.min(6, Math.round((p.y - staffTop) / LINE_GAP) + 1));
-    onCellClick(m, c, s);
-    svg.focus();
+    const fallback = Math.max(0, Math.min(c, (score.measures[m]?.columns.length ?? 1) - 1));
+    const anchor = pickColumn(p) ?? { m, c: fallback };
+    startDrag('columns', e, anchor, () => onCellClick(m, c, s));
+  };
+
+  const handleChordDown = (e: ReactPointerEvent<SVGRectElement>) => {
+    const p = toSvgPoint(e.clientX, e.clientY);
+    if (!p) return;
+    // A plain click only moves the cursor when it lands on a chord grid.
+    let hit: SelectionPoint | null = null;
+    for (const system of layout.systems) {
+      const gridTop = system.y - 70;
+      if (p.y < gridTop - 27 || p.y > gridTop + 46) continue;
+      for (const ml of system.measures) {
+        const measure = score.measures[ml.index];
+        if (!measure?.chords?.length || ml.columns.length === 0) continue;
+        for (const chord of measure.chords) {
+          const left = chordLeft(ml, chord);
+          if (p.x >= left - 5 && p.x <= left + 39) {
+            hit = { m: ml.index, c: Math.max(0, Math.min(measure.columns.length - 1, chord.column)) };
+            break;
+          }
+        }
+        if (hit) break;
+      }
+      if (hit) break;
+    }
+    const anchor = hit ?? pickChord(p);
+    if (!anchor) return;
+    startDrag('chords', e, anchor, hit ? () => onCellClick(anchor.m, anchor.c, cursor?.s ?? 6) : undefined);
   };
 
   const cursorMeasure: MeasureLayout | undefined = cursor
@@ -539,6 +781,7 @@ export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: T
         const staffBottom = staffTop + STAFF_HEIGHT;
         const rightEdge = system.width;
         const lastSystem = system.index === layout.systems.length - 1;
+        const hasChords = system.measures.some((ml) => (score.measures[ml.index]?.chords?.length ?? 0) > 0);
         const twoDigitTime = score.timeNum >= 10 || score.timeDen >= 10;
         const timeSigX = MARGIN_X + CLEF_WIDTH + 2 + (twoDigitTime ? 4 : 0);
         const timeFont = twoDigitTime ? 15 : 22;
@@ -658,6 +901,7 @@ export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: T
             <ArpLayer score={score} system={system} />
             <LinkLayer score={score} system={system} />
             <NoteLayer score={score} system={system} />
+            <SelectionLayer score={score} selection={selection} system={system} />
 
             {/* Cursor */}
             {cursor && cursorCol && cursorSystem === system ? (
@@ -689,7 +933,7 @@ export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: T
                   height={STAFF_HEIGHT + 50}
                   fill="transparent"
                   className="hit-rect"
-                  onPointerDown={(e) => handlePointer(e, ml.index, ci, staffTop)}
+                  onPointerDown={(e) => handleStaffDown(e, ml.index, ci, staffTop)}
                 />
               ));
               const lastCol = ml.columns[ml.columns.length - 1];
@@ -705,12 +949,25 @@ export default function TabSvg({ score, layout, cursor, svgRef, onCellClick }: T
                     height={STAFF_HEIGHT + 50}
                     fill="transparent"
                     className="hit-rect"
-                    onPointerDown={(e) => handlePointer(e, ml.index, ml.columns.length, staffTop)}
+                    onPointerDown={(e) => handleStaffDown(e, ml.index, ml.columns.length, staffTop)}
                   />,
                 );
               }
               return <g key={`hot-group-${ml.index}`}>{zones}</g>;
             })}
+
+            {/* Drag in the chord strip to select chord diagrams instead of columns. */}
+            {hasChords ? (
+              <rect
+                x={system.measures[0]?.x ?? MARGIN_X + CLEF_WIDTH}
+                y={staffTop - CHORD_AREA - 10}
+                width={rightEdge - (system.measures[0]?.x ?? MARGIN_X + CLEF_WIDTH)}
+                height={CHORD_AREA - 7}
+                fill="transparent"
+                className="hit-rect"
+                onPointerDown={handleChordDown}
+              />
+            ) : null}
           </g>
         );
       })}

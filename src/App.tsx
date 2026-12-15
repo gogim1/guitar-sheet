@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChordDiagram, Cursor, Duration, LinkType, Note, Score } from './model/types';
+import type { ChordDiagram, Cursor, Duration, LinkType, Note, Score, ScoreSelection } from './model/types';
 import { defaultScore, restMeasure, SAMPLE_DSL, STRING_LABELS, uid } from './model/score';
 import { parseDsl, serializeScore, type ParseError } from './model/dsl';
+import {
+  copySelection as copyToClipboard,
+  pasteClipboard,
+  type ScoreClipboard,
+} from './model/clipboard';
+import { lookupChordFrets } from './model/chords';
 import { layoutScore } from './render/layout';
 import TabSvg from './render/TabSvg';
 import { downloadBlob, safeFilename, svgToPngBlob } from './lib/png';
@@ -42,6 +48,16 @@ function normalizeScore(input: Score): Score {
         : m.chords,
     })),
   };
+}
+
+/** True when the score has no notes or chords yet, so the text box can show the sample placeholder. */
+function isBlankScore(score: Score): boolean {
+  return score.measures.every((m) => m.columns.every((c) => c.notes.length === 0) && !m.chords?.length);
+}
+
+/** Text shown in the score text box; empty while the score is blank. */
+function scoreText(score: Score): string {
+  return isBlankScore(score) ? '' : serializeScore(score);
 }
 
 /** Render a help string, turning `backtick` segments into <code>. */
@@ -109,24 +125,28 @@ export default function App() {
   const [score, setScore] = useState<Score>(initialScore);
   const scoreRef = useRef(score);
   const pastRef = useRef<Score[]>([]);
+  const futureRef = useRef<Score[]>([]);
 
   const [cursor, setCursor] = useState<Cursor>({ m: 0, c: 0, s: 6 });
+  const [selection, setSelection] = useState<ScoreSelection | null>(null);
+  const clipboardRef = useRef<ScoreClipboard | null>(null);
   const [duration, setDuration] = useState<Duration>(8);
   const [dotted, setDotted] = useState(false);
   const [measuresPerRow, setMeasuresPerRow] = useState<number>(() => {
     const saved = Number(localStorage.getItem('guitar-sheet:per-row'));
     return Number.isFinite(saved) && saved >= 1 ? saved : 4;
   });
-  const [dslText, setDslText] = useState('');
+  const [dslText, setDslText] = useState(() => scoreText(score));
   const [dslErrors, setDslErrors] = useState<ParseError[]>([]);
   const [chordName, setChordName] = useState('');
   const [chordFrets, setChordFrets] = useState<string[]>(['x', 'x', 'x', 'x', 'x', 'x']);
   const [playing, setPlaying] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<'editor' | 'extras'>('editor');
+  const [dragging, setDragging] = useState(false);
 
   const svgRef = useRef<SVGSVGElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const dragDepthRef = useRef(0);
   const dslRef = useRef<HTMLTextAreaElement>(null);
   const playbackRef = useRef<Playback | null>(null);
   const toastTimerRef = useRef(0);
@@ -140,14 +160,21 @@ export default function App() {
 
   /* ----------------------------- History & state ----------------------------- */
 
-  function apply(next: Score, record = true) {
+  function apply(next: Score, record = true, syncText = true) {
     if (next === scoreRef.current) return;
     if (record) {
       pastRef.current.push(scoreRef.current);
       if (pastRef.current.length > 150) pastRef.current.shift();
+      futureRef.current = [];
     }
     scoreRef.current = next;
     setScore(next);
+    setSelection(null);
+    // Edits made on the score flow straight into the text tab.
+    if (syncText) {
+      setDslText(scoreText(next));
+      setDslErrors([]);
+    }
   }
 
   function edit(fn: (s: Score) => Score) {
@@ -157,16 +184,52 @@ export default function App() {
   function undo() {
     const prev = pastRef.current.pop();
     if (!prev) return;
+    futureRef.current.push(scoreRef.current);
     scoreRef.current = prev;
     setScore(prev);
+    setSelection(null);
+    setDslText(scoreText(prev));
+    setDslErrors([]);
+  }
+
+  function redo() {
+    const next = futureRef.current.pop();
+    if (!next) return;
+    pastRef.current.push(scoreRef.current);
+    scoreRef.current = next;
+    setScore(next);
+    setSelection(null);
+    setDslText(scoreText(next));
+    setDslErrors([]);
   }
 
   /** Clear the score back to empty; the previous state stays on the undo stack. */
   function clearScore() {
     apply(defaultScore());
-    setDslText('');
-    setDslErrors([]);
     setCursor({ m: 0, c: 0, s: 6 });
+  }
+
+  /** Copy the selected columns or chord grids into the in-app clipboard. */
+  function copySelected() {
+    if (!selection) return;
+    const clip = copyToClipboard(scoreRef.current, selection);
+    if (!clip) return;
+    clipboardRef.current = clip;
+    const message = clip.kind === 'columns'
+      ? fill(t.toast.copiedColumns, { n: clip.columns.length })
+      : fill(t.toast.copiedChords, { n: clip.chords.length });
+    showToast(message);
+  }
+
+  /** Paste the copied block at the cursor; pasted columns are inserted before the cursor column. */
+  function pasteSelected() {
+    const clip = clipboardRef.current;
+    if (!clip) return;
+    const result = pasteClipboard(scoreRef.current, clip, { m: cursor.m, c: cursor.c });
+    if (!result) return;
+    apply(result.score);
+    setSelection(result.selection);
+    showToast(t.toast.pasted);
   }
 
   function showToast(message: string) {
@@ -496,6 +559,7 @@ export default function App() {
   function handleCellClick(m: number, c: number, s: number) {
     const measure = scoreRef.current.measures[m];
     if (!measure) return;
+    setSelection(null);
     if (c >= measure.columns.length) {
       const columns = measure.columns.slice();
       columns.push({ duration, dotted, notes: [], rest: true });
@@ -510,10 +574,28 @@ export default function App() {
 
   /* -------------------------------- Text round-trip -------------------------------- */
 
+  /** Live sync from the text box: valid text updates the score immediately, bad lines wait for a fix. */
+  function changeDsl(text: string) {
+    setDslText(text);
+    if (!text.trim()) {
+      setDslErrors([]);
+      apply(defaultScore(), false, false);
+      return;
+    }
+    const result = parseDsl(text);
+    if (result.errors.length > 0) {
+      setDslErrors(result.errors);
+      return;
+    }
+    setDslErrors([]);
+    apply(result.score, false, false);
+  }
+
+  /** Replace the whole score from dropped or embedded text (PNG metadata, JSON, plain text). */
   function applyDsl(text: string): boolean {
     const result = parseDsl(text);
-    setDslText(text);
     if (result.errors.length > 0) {
+      setDslText(text);
       setDslErrors(result.errors);
       showToast(fill(t.toast.parseFailed, { msg: formatParseError(result.errors[0], t) }));
       return false;
@@ -522,11 +604,6 @@ export default function App() {
     apply(result.score);
     setCursor({ m: 0, c: 0, s: 6 });
     return true;
-  }
-
-  function refreshDsl() {
-    setDslText(serializeScore(scoreRef.current));
-    setDslErrors([]);
   }
 
   /* ------------------------------- Export / import ------------------------------- */
@@ -584,9 +661,38 @@ export default function App() {
       if (applyDsl(text)) showToast(t.toast.loadedText);
     } catch (err) {
       showToast(fill(t.toast.importFailed, { msg: (err as Error).message }));
-    } finally {
-      if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  }
+
+  /** Drop a PNG exported by this app (or a text file) anywhere on the page to load it. */
+  function hasFiles(e: React.DragEvent): boolean {
+    return Array.from(e.dataTransfer.types).includes('Files');
+  }
+
+  function onDragEnter(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setDragging(true);
+  }
+
+  function onDragOver(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  }
+
+  function onDragLeave() {
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setDragging(false);
+  }
+
+  function onDrop(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setDragging(false);
+    void handleFiles(e.dataTransfer.files);
   }
 
   async function onShare() {
@@ -622,12 +728,37 @@ export default function App() {
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
 
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+    if (mod && e.key.toLowerCase() === 'z') {
       e.preventDefault();
-      undo();
+      if (e.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'c') {
+      if (!selection) return;
+      e.preventDefault();
+      copySelected();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'v') {
+      if (!clipboardRef.current) return;
+      e.preventDefault();
+      pasteSelected();
       return;
     }
     if (mod || e.altKey) return;
+    if (e.key === 'Escape') {
+      if (selection) {
+        e.preventDefault();
+        setSelection(null);
+      }
+      return;
+    }
 
     if (/^[0-9]$/.test(e.key)) {
       e.preventDefault();
@@ -735,10 +866,28 @@ export default function App() {
   const tech = noteAtCursor?.tech;
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark">TAB</span>
+          <span className="brand-mark" aria-hidden="true">
+            {/* Same art as public/favicon.svg, so the tab and the page agree. */}
+            <svg viewBox="0 0 64 64" width="42" height="42">
+              <rect width="64" height="64" rx="14" fill="#1f2328" />
+              <path
+                d="M11 32 C19 16 25 16 32 32 C39 48 45 48 53 32"
+                fill="none"
+                stroke="#fbbf24"
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
           <div className="brand-text">
             <h1>{t.appTitle}</h1>
             <p>{t.appSubtitle}</p>
@@ -907,6 +1056,9 @@ export default function App() {
               <button type="button" className="tool-btn" onClick={undo} title={t.toolbar.undoTitle}>
                 {t.toolbar.undo}
               </button>
+              <button type="button" className="tool-btn" onClick={redo} title={t.toolbar.redoTitle}>
+                {t.toolbar.redo}
+              </button>
               <button type="button" className="tool-btn" onClick={clearScore} title={t.toolbar.clearTitle}>
                 {t.toolbar.clear}
               </button>
@@ -915,7 +1067,15 @@ export default function App() {
 
           <div className="sheet-scroll">
             <div className="sheet">
-              <TabSvg score={score} layout={layout} cursor={cursor} svgRef={svgRef} onCellClick={handleCellClick} />
+              <TabSvg
+                score={score}
+                layout={layout}
+                cursor={cursor}
+                selection={selection}
+                svgRef={svgRef}
+                onCellClick={handleCellClick}
+                onSelect={setSelection}
+              />
             </div>
           </div>
 
@@ -1006,7 +1166,15 @@ export default function App() {
             <summary>{t.chords.heading}</summary>
             <label className="field">
               <span>{t.chords.name}</span>
-              <input value={chordName} onChange={(e) => setChordName(e.target.value)} placeholder={t.chords.namePlaceholder} />
+              <input
+                value={chordName}
+                onChange={(e) => {
+                  setChordName(e.target.value);
+                  const known = lookupChordFrets(e.target.value);
+                  if (known) setChordFrets(known.map((fret) => String(fret)));
+                }}
+                placeholder={t.chords.namePlaceholder}
+              />
             </label>
             <span className="tool-label">{t.chords.frets}</span>
             <div className="chord-frets">
@@ -1058,10 +1226,10 @@ export default function App() {
                 ref={dslRef}
                 className="dsl-text"
                 value={dslText}
-                onChange={(e) => setDslText(e.target.value)}
+                onChange={(e) => changeDsl(e.target.value)}
                 rows={2}
                 spellCheck={false}
-                placeholder={t.dslPanel.placeholder}
+                placeholder={`${t.dslPanel.sampleNote}\n${SAMPLE_DSL}`}
               />
               <button
                 type="button"
@@ -1083,26 +1251,6 @@ export default function App() {
                 ))}
               </ul>
             ) : null}
-            <div className="btn-row">
-              <button type="button" className="btn" onClick={() => applyDsl(dslText)}>
-                {t.dslPanel.apply}
-              </button>
-              <button type="button" className="btn ghost" onClick={refreshDsl}>
-                {t.dslPanel.generate}
-              </button>
-              <button type="button" className="btn ghost" onClick={() => applyDsl(SAMPLE_DSL)}>
-                {t.dslPanel.sample}
-              </button>
-              <label className="btn ghost file-label">
-                {t.dslPanel.import}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".png,.json,.txt,.tab,text/plain"
-                  onChange={(e) => void handleFiles(e.target.files)}
-                />
-              </label>
-            </div>
             <p className="hint">{t.dslPanel.pngHint}</p>
           </section>
 
@@ -1121,6 +1269,7 @@ export default function App() {
       </div>
       )}
 
+      {dragging ? <div className="drop-overlay">{t.dropHint}</div> : null}
       {toast ? <div className="toast">{toast}</div> : null}
     </div>
   );

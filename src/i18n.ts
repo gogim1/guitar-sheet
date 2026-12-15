@@ -9,6 +9,7 @@ const en = {
   documentTitle: 'Guitar Tab Sheet',
   appTitle: 'Guitar Tab Sheet',
   appSubtitle: 'Tablature editor · PNG export · text round-trip',
+  dropHint: 'Drop the PNG to restore its score',
 
   topbar: {
     import: 'Import',
@@ -70,8 +71,10 @@ const en = {
     addMeasure: '+ Bar',
     removeMeasure: '− Bar',
     clearMeasure: 'Clear bar',
-    undo: 'Undo',
+    undo: '↶ Undo',
     undoTitle: 'Undo (Ctrl+Z)',
+    redo: '↷ Redo',
+    redoTitle: 'Redo (Ctrl+Shift+Z)',
     clear: 'Clear',
     clearTitle: 'Clear the score (undo can restore it)',
   },
@@ -102,7 +105,7 @@ const en = {
     name: 'Name',
     namePlaceholder: 'e.g. Am7',
     frets: 'Frets (low E → high e)',
-    hint: 'The grid is placed above the column at the cursor; base fret is detected automatically.',
+    hint: 'Type a common chord name to fill in the frets automatically. The grid goes above the column at the cursor; base fret is detected automatically.',
     add: 'Add chord',
     update: 'Update chord',
     delete: 'Delete chord',
@@ -110,13 +113,9 @@ const en = {
 
   dslPanel: {
     heading: 'Score text',
-    placeholder: 'Generated from the score, or paste text and apply',
-    apply: 'Apply to score',
-    generate: 'Generate from score',
-    sample: 'Sample',
-    import: 'Import file',
     copy: 'Copy text',
-    pngHint: 'Exported PNGs carry this text inside the image: drop a PNG back into Import to restore an editable score.',
+    sampleNote: '# Example score — edit this text to write your own',
+    pngHint: 'Exported PNGs carry this text inside the image: drag a PNG onto the page to restore an editable score.',
   },
 
   help: {
@@ -148,12 +147,16 @@ chords:
       '`0-9` enter a fret (type two digits quickly for 10+)',
       '`←/→/↑/↓` move cursor, `Enter` insert column, `Delete` delete column',
       '`x` dead, `h/p/t` hammer/pull/tie, `/ \\` slides, `b` bend, `v` vibrato, `*` harmonic',
-      '`[` / `]` change duration, `.` dotted, `Ctrl+Z` undo',
+      '`[` / `]` change duration, `.` dotted, `Ctrl+Z` / `Ctrl+Shift+Z` undo / redo',
+      'Drag to select columns or chord grids; `Ctrl+C` / `Ctrl+V` copy / paste at the cursor, `Esc` clears the selection',
     ],
   },
 
   toast: {
     copied: 'Score text copied',
+    copiedColumns: 'Copied {n} column(s)',
+    copiedChords: 'Copied {n} chord grid(s)',
+    pasted: 'Pasted at the cursor',
     copyFailed: 'Copy failed, long-press the text box to copy it manually',
     parseFailed: 'Parse failed: {msg}',
     exported: 'PNG exported (score text embedded)',
@@ -186,6 +189,7 @@ const zh: Dict = {
   documentTitle: '吉他指弹谱',
   appTitle: '吉他指弹谱',
   appSubtitle: '六线谱编写 · PNG 导出 · 文本往返',
+  dropHint: '松开即可从图片里还原谱面',
 
   topbar: {
     import: '导入',
@@ -247,8 +251,10 @@ const zh: Dict = {
     addMeasure: '+ 小节',
     removeMeasure: '− 小节',
     clearMeasure: '清空小节',
-    undo: '撤销',
+    undo: '↶ 撤销',
     undoTitle: '撤销 Ctrl+Z',
+    redo: '↷ 恢复',
+    redoTitle: '恢复 Ctrl+Shift+Z',
     clear: '清空',
     clearTitle: '清空谱面（撤销可恢复）',
   },
@@ -279,7 +285,7 @@ const zh: Dict = {
     name: '名称',
     namePlaceholder: '如 Am7',
     frets: '品位（低 E → 高 e）',
-    hint: '和弦图会放在光标所在列的上方，起始品位自动判断。',
+    hint: '输入常见和弦名会自动填好品位；和弦图放在光标所在列上方，起始品位自动判断。',
     add: '添加和弦',
     update: '更新和弦',
     delete: '删除和弦',
@@ -287,13 +293,9 @@ const zh: Dict = {
 
   dslPanel: {
     heading: '谱面文字',
-    placeholder: '从谱面生成，或粘贴文本后应用',
-    apply: '应用到谱面',
-    generate: '从谱面生成',
-    sample: '示例',
-    import: '导入文件',
     copy: '复制文字',
-    pngHint: '导出的 PNG 里带着这段文字：把 PNG 拖回「导入」即可还原成可编辑的谱子。',
+    sampleNote: '# 示例谱面：照着改就能写自己的谱子',
+    pngHint: '导出的 PNG 里带着这段文字：把 PNG 直接拖进页面，就能还原成可编辑的谱子。',
   },
 
   help: {
@@ -325,12 +327,16 @@ chords:
       '`0-9` 输入品位（连按两位输入 10 以上）',
       '`←/→/↑/↓` 移动光标，`Enter` 插入列，`Delete` 删除列',
       '`x` 闷音，`h/p/t` 击勾连连音，`/ \\` 滑音，`b` 推弦，`v` 揉弦，`*` 泛音',
-      '`[` / `]` 改时值，`.` 附点，`Ctrl+Z` 撤销',
+      '`[` / `]` 改时值，`.` 附点，`Ctrl+Z` / `Ctrl+Shift+Z` 撤销 / 恢复',
+      '在谱面上按住拖动可圈选列或和弦图，`Ctrl+C` / `Ctrl+V` 在光标处复制 / 粘贴，`Esc` 取消选区',
     ],
   },
 
   toast: {
     copied: '谱面文字已复制',
+    copiedColumns: '已复制 {n} 列',
+    copiedChords: '已复制 {n} 个和弦图',
+    pasted: '已粘贴到光标位置',
     copyFailed: '复制失败，请长按文本框手动复制',
     parseFailed: '解析失败：{msg}',
     exported: 'PNG 已导出（含谱面文本）',

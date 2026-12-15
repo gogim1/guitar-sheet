@@ -68,7 +68,10 @@ export function renderPluck(spec: PluckSpec): Float32Array {
 
   // Excitation: a short noise burst, low-passed like a pick scraping the string.
   const rand = mulberry32(seed);
-  const cutoff = 900 + 5400 * brightness;
+  // Do not let the pick noise reach far above the pitch itself. On bass strings a
+  // fixed cutoff keeps most of the energy in the 1-2 kHz harmonics, which makes the
+  // low E sound harsh and buzzy instead of full.
+  const cutoff = Math.min(900 + 5400 * brightness, freq * (2 + 10 * brightness));
   const alpha = 1 - Math.exp((-2 * Math.PI * cutoff) / sampleRate);
   let lowpassed = 0;
   for (let i = 0; i < ringLen; i += 1) {
@@ -119,11 +122,18 @@ export function renderPluck(spec: PluckSpec): Float32Array {
   let energy = 0;
   for (let i = 0; i < window; i += 1) energy += out[i] * out[i];
   const rms = Math.sqrt(energy / window);
-  let level = rms > 1e-7 ? 0.16 / rms : 0;
-  let top = 0;
-  for (let i = 0; i < total; i += 1) top = Math.max(top, Math.abs(out[i]));
-  if (top * level > 0.95) level = 0.95 / top;
-  if (level !== 1) for (let i = 0; i < total; i += 1) out[i] *= level;
+  const level = rms > 1e-7 ? 0.16 / rms : 0;
+
+  // A high string's pick transient spikes far above its sustain, so a hard peak
+  // cap would leave treble notes several dB quieter than bass ones. Soft-limit
+  // the spike instead so every pitch keeps the same RMS.
+  const knee = 0.85;
+  const span = 0.35;
+  for (let i = 0; i < total; i += 1) {
+    const v = out[i] * level;
+    const a = Math.abs(v);
+    out[i] = a <= knee ? v : Math.sign(v) * (knee + span * Math.tanh((a - knee) / span));
+  }
 
   return out;
 }

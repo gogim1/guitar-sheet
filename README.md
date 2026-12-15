@@ -10,7 +10,8 @@ A static web app for writing and editing pure guitar tablature (Guitar Pro "TAB 
 - Chord diagrams (name, muted/open markers, auto base fret) above any column
 - 4 measures per system, justified
 - Single notes, chords/dyads, hammer-ons, pull-offs, slides, arpeggios, ties, vibrato, bends, harmonics, ghost and dead notes
-- Click a cell to place the cursor and type frets on the keyboard; the text DSL round-trips both ways
+- Click a cell to place the cursor and type frets on the keyboard; the text tab stays in sync with the score
+- Drag on the score to select columns or chord grids, then copy and paste them at another cursor position
 - Export PNG (2× resolution, white background, automatic height) with the DSL embedded in the PNG metadata
 - Autosave to localStorage, shareable URL, WebAudio preview
 - UI follows the browser language (English / Chinese)
@@ -43,6 +44,7 @@ The repo ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
 | Action | Description |
 | --- | --- |
 | Click the score | Place the cursor (and select a string) |
+| Drag on the score, `Ctrl+C` / `Ctrl+V` | Select columns or chord grids, copy, then paste at the cursor; `Esc` clears the selection |
 | `0-9` | Enter a fret; type two digits quickly for 10+ |
 | `←/→` | Move between columns, `↑/↓` change string |
 | `Enter` | Insert a column after the cursor |
@@ -53,9 +55,9 @@ The repo ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
 | `/` `\` | Slide up / down |
 | `b` `v` `*` | Bend / vibrato / natural harmonic |
 | `a` | Arpeggio (rolled chord, wavy arrow left of the column) |
-| `Ctrl+Z` | Undo (the Clear button resets the score to empty) |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo; the **Clear** button resets the score to empty |
 
-Techniques are also available as toolbar buttons. Click another string in the same column to build a chord. The **Chord diagrams** panel puts a grid above the column at the cursor: type a name and the six frets (low E → high e, `x` for muted), then **Add chord**. Base fret is detected automatically.
+Techniques are also available as toolbar buttons. Click another string in the same column to build a chord. The **Chord diagrams** panel puts a grid above the column at the cursor: type a common chord name (such as `Am7` or `F#sus4`) and the six frets (low E → high e, `x` for muted) are filled in automatically; edit them if needed, then **Add chord**. Base fret is detected automatically.
 
 ## DSL text format
 
@@ -90,7 +92,7 @@ Serialization always writes the duration prefix, so the text and the score round
 
 ## PNG metadata
 
-Exported PNGs carry an `iTXt` chunk right after `IHDR`, with the keyword `GuitarSheetDSL` and the current DSL as its value. Drop the PNG back into **Import** to restore an editable score; `.json` and `.txt` files can be imported as well.
+Exported PNGs carry an `iTXt` chunk right after `IHDR`, with the keyword `GuitarSheetDSL` and the current DSL as its value. Drag the PNG onto the page to restore an editable score; `.json` and `.txt` files can be dropped as well.
 
 ## Language
 

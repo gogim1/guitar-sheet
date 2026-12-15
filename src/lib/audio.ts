@@ -21,11 +21,17 @@ function jitter(n: number): number {
 }
 
 /** Longest tone kept in memory; longer notes are faded while still audible but quiet. */
-const MAX_TONE_SECONDS = 3.2;
+const MAX_TONE_SECONDS = 2.6;
 
 /** Low strings ring for seconds, high strings die away quickly. */
 function decayFor(freq: number): number {
-  return Math.min(MAX_TONE_SECONDS, Math.max(1.2, 4.4 * (110 / freq) ** 0.3));
+  return Math.min(MAX_TONE_SECONDS, Math.max(1.1, 3.6 * (110 / freq) ** 0.3));
+}
+
+/** Ear sensitivity rises with pitch: pull the bass down so chords do not bury the treble. */
+function balanceFor(midi: number): number {
+  const t = Math.max(0, Math.min(1, (midi - 40) / 26));
+  return 0.7 + 0.3 * t;
 }
 
 function toneBuffer(ac: AudioContext, midi: number): AudioBuffer {
@@ -113,21 +119,21 @@ function buildBus(ac: AudioContext): Bus {
   mix.gain.value = 1;
 
   const body: BiquadFilterNode[] = [
-    biquad(ac, 'highpass', 55, 0, 0.6),
-    biquad(ac, 'peaking', 110, 2.5, 1.1),
-    biquad(ac, 'peaking', 210, 2.5, 1.3),
-    biquad(ac, 'peaking', 430, 1.5, 1.6),
-    biquad(ac, 'peaking', 1150, -2.5, 1.2),
-    biquad(ac, 'highshelf', 3400, -2, 0.7),
-    biquad(ac, 'lowpass', 9500, 0, 0.6),
+    biquad(ac, 'highpass', 65, 0, 0.6),
+    biquad(ac, 'peaking', 110, 1, 1),
+    biquad(ac, 'peaking', 230, 0.5, 1.3),
+    biquad(ac, 'peaking', 480, 1, 1.4),
+    biquad(ac, 'peaking', 1800, 0.5, 1),
+    biquad(ac, 'highshelf', 3600, 0.5, 0.7),
+    biquad(ac, 'lowpass', 10500, 0, 0.6),
   ];
 
   const limiter = ac.createDynamicsCompressor();
-  limiter.threshold.value = -10;
-  limiter.knee.value = 8;
-  limiter.ratio.value = 3.5;
-  limiter.attack.value = 0.004;
-  limiter.release.value = 0.22;
+  limiter.threshold.value = -4;
+  limiter.knee.value = 6;
+  limiter.ratio.value = 4;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.16;
 
   const out = ac.createGain();
   out.gain.value = 0.85;
@@ -142,11 +148,11 @@ function buildBus(ac: AudioContext): Bus {
   limiter.connect(out);
 
   const send = ac.createGain();
-  send.gain.value = 0.55;
+  send.gain.value = 0.5;
   const convolver = ac.createConvolver();
   convolver.buffer = roomImpulse(ac);
   const wet = ac.createGain();
-  wet.gain.value = 0.32;
+  wet.gain.value = 0.26;
   mix.connect(send);
   send.connect(convolver);
   convolver.connect(wet);
@@ -236,7 +242,7 @@ export function playScore(score: Score, startMeasure: number, onEnd?: () => void
 
         const gain = ac.createGain();
         const lift = slurred ? 0.45 : 1;
-        const level = 0.3 * accent * lift * (0.94 + 0.06 * jitter(mi * 97 + ci * 31 + note.string));
+        const level = 0.3 * accent * lift * balanceFor(midi) * (0.94 + 0.06 * jitter(mi * 97 + ci * 31 + note.string));
         gain.gain.setValueAtTime(0, when);
         gain.gain.linearRampToValueAtTime(level, when + (slurred ? 0.003 : 0.006));
 

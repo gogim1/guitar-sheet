@@ -56,15 +56,15 @@ body {
 }
 
 .brand-mark {
+  display: block;
   width: 42px;
   height: 42px;
   border-radius: 10px;
-  background: var(--ink);
-  color: #fbbf24;
-  font: 700 13px/42px var(--mono);
-  text-align: center;
-  letter-spacing: 1px;
   flex-shrink: 0;
+}
+
+.brand-mark svg {
+  display: block;
 }
 
 .brand-text h1 {
@@ -163,18 +163,6 @@ body {
   color: var(--ink);
 }
 
-.file-label {
-  position: relative;
-  overflow: hidden;
-}
-
-.file-label input[type='file'] {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
 /* ------------------------------- Workspace ------------------------------- */
 
 .workspace {
@@ -265,10 +253,22 @@ body {
   width: 100%;
   height: auto;
   outline: none;
+  user-select: none;
 }
 
 .hit-rect {
   cursor: crosshair;
+}
+
+/* Mouse-drag selection over columns or chord grids; stripped from PNG exports. */
+.selection-layer {
+  pointer-events: none;
+}
+
+.selection-box {
+  fill: rgba(37, 99, 235, 0.1);
+  stroke: rgba(37, 99, 235, 0.55);
+  stroke-width: 1;
 }
 
 .keypad {
@@ -456,6 +456,11 @@ details.panel.collapsible[open] > summary {
   color: var(--ink);
 }
 
+/* The sample shown while the score is empty reads as a hint, not content. */
+.dsl-text::placeholder {
+  color: #b3ac9e;
+}
+
 .dsl-wrap {
   position: relative;
 }
@@ -495,6 +500,20 @@ details.panel.collapsible[open] > summary {
   gap: 6px;
   margin-top: 8px;
   flex-wrap: wrap;
+}
+
+/* Drag a PNG anywhere onto the page to restore the score it carries. */
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(31, 35, 40, 0.72);
+  color: #f4f1ea;
+  font-size: 15px;
+  pointer-events: none;
 }
 
 details summary {
