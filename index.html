@@ -7,8 +7,136 @@
     <meta name="description" content="Write, edit and export guitar tablature in the browser." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <style>
+      body{margin:0;background:#faf8f3;color:#1f2328;font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+      #ai-guide{display:none;max-width:860px;margin:0 auto;padding:24px 18px 40px}
+      #ai-guide h1{font-size:22px;margin:0 0 8px}
+      #ai-guide h2{font-size:16px;margin:22px 0 8px}
+      #ai-guide ul,#ai-guide ol{padding-left:22px;margin:8px 0}
+      #ai-guide li{margin:4px 0}
+      #ai-guide code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#f0ece2;padding:1px 4px;border-radius:4px}
+      #ai-guide pre{background:#fff;border:1px solid #e3ddd0;border-radius:8px;padding:12px 14px;overflow-x:auto;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+      #ai-guide pre code{background:none;padding:0}
+    </style>
+    <!-- Hidden by default so it never flashes before the app boots; shown only without JavaScript. -->
+    <noscript><style>#ai-guide{display:block}</style></noscript>
   </head>
   <body>
+    <!-- Static guide for AI readers and no-JavaScript clients; stays in the DOM for text inspection. -->
+    <main id="ai-guide">
+      <h1>Guitar Tab Sheet — guide for AI assistants</h1>
+      <p>
+        This site is a browser-only guitar tablature editor hosted as a static page: there is no backend API to post
+        to. A score is carried as plain text in the <code>guitar-sheet</code> DSL below, either inside a share URL
+        fragment or in a text file. Everything runs in the user's browser.
+      </p>
+
+      <h2>How to create a score the user can open</h2>
+      <ol>
+        <li>
+          <strong>Share URL (easiest for the user):</strong> write the DSL, then build
+          <code>https://gogim1.github.io/guitar-sheet/#d=&lt;payload&gt;</code>. The payload is the UTF-8 bytes of the
+          DSL encoded as standard Base64, with <code>+</code> replaced by <code>-</code>, <code>/</code> replaced by
+          <code>_</code>, and trailing <code>=</code> padding removed. Opening the link in a browser loads the score
+          into the editor. The fragment stays in the browser and is never sent to a server.
+        </li>
+        <li>
+          <strong>Paste or import the DSL:</strong> output the DSL in a code block. The user can paste it into the
+          <em>Text tab</em> of this site (it stays in sync with the score), save it as a <code>.txt</code> file and use
+          <strong>Import</strong>, or use it as the content of a file dropped onto the page.
+        </li>
+        <li>
+          <strong>Reading an existing share URL:</strong> take the text after <code>#d=</code>, restore Base64 padding,
+          swap <code>-</code>/<code>_</code> back to <code>+</code>/<code>/</code>, decode as UTF-8, then ignore
+          everything from <code>#</code> to the end of each line.
+        </li>
+      </ol>
+      <p>Keep share links reasonably short; for long scores, give the DSL text or a <code>.txt</code> file instead.</p>
+
+      <h2>Guitar-sheet DSL</h2>
+      <ul>
+        <li>
+          <strong>Tuning:</strong> standard EADGBE only (low E to high e), single voice. String numbers:
+          <code>1</code> = high e, <code>2</code> = B, <code>3</code> = G, <code>4</code> = D, <code>5</code> = A,
+          <code>6</code> = low E.
+        </li>
+        <li>
+          <strong>Header lines</strong> (one per line, optional except what you need):
+          <code>title: Song title</code>, <code>artist: Artist</code>, <code>tempo: 90</code>,
+          <code>time: 4/4</code>, <code>capo: 2</code> (integer 0–12), <code>key: C</code>.
+          <code>capo</code> affects sounding pitch only: write frets as fingered.
+        </li>
+        <li>
+          <strong>Measures</strong> are wrapped in <code>| ... |</code>; write one measure per line. Columns
+          (notes or chords) are separated by spaces.
+        </li>
+        <li>
+          <strong>Duration prefix:</strong> <code>w</code> whole, <code>h</code> half, <code>q</code> quarter,
+          <code>e</code> eighth, <code>s</code> sixteenth, <code>t</code> thirty-second, always followed by
+          <code>:</code> and the column body. Add <code>.</code> after the letter for dotted, e.g.
+          <code>q.:1-0</code>. Omitting the prefix repeats the previous column's duration (quarter at the start).
+          Use <code>q:r</code> (or <code>w:r</code>, <code>h:r</code>, ...) for a rest.
+        </li>
+        <li>
+          <strong>Notes:</strong> <code>string-fret</code>, fret <code>0</code>–<code>24</code> (<code>0</code> =
+          open string). Join notes played together with <code>+</code>, e.g.
+          <code>q:6-0+3-0+2-0+1-0</code>; each string may appear at most once per column. A trailing <code>^</code>
+          marks an arpeggio / rolled chord, e.g. <code>q:6-0+3-0+2-0+1-0^</code>.
+        </li>
+        <li>
+          <strong>Special notes:</strong> <code>1-x</code> dead (muted) note; <code>1-(5)</code> ghost note.
+        </li>
+        <li>
+          <strong>Suffixes after the fret</strong> (may be combined): <code>h</code> hammer-on to the next note on
+          this string, <code>p</code> pull-off, <code>t</code> tie to the next note on this string (keep the same
+          fret to sustain), <code>/</code> slide up, <code>\</code> slide down, <code>~</code> vibrato,
+          <code>b</code> bend, <code>*</code> natural harmonic, <code>&lt;N&gt;</code> artificial harmonic node,
+          e.g. <code>1-12&lt;12&gt;</code>. Example transitions: <code>e:3-0h e:3-2</code>,
+          <code>e:1-2/ e:1-4</code>.
+        </li>
+        <li><strong>Comments:</strong> <code>#</code> starts a comment that runs to the end of the line.</li>
+        <li>
+          <strong>Chord diagrams:</strong> after a line containing <code>chords:</code>, write lines of
+          <code>measure.column Name f1,f2,f3,f4,f5,f6</code>. <code>measure</code> and <code>column</code> are
+          1-based (column within that measure); <code>Name</code> has no spaces (use <code>-</code> for an empty
+          name); frets run low E → high e, each <code>0</code>–<code>24</code> or <code>x</code> for muted, e.g.
+          <code>1.1 C x,3,2,0,1,0</code>. The base fret is detected automatically.
+        </li>
+        <li>
+          <strong>Rhythm check:</strong> durations in each measure should add up to the time signature. In 4/4 that
+          is 4 quarter notes: <code>w</code> = 4, <code>h</code> = 2, <code>q</code> = 1, <code>e</code> = 0.5,
+          <code>s</code> = 0.25, <code>t</code> = 0.125; dotted values are ×1.5.
+        </li>
+      </ul>
+
+      <h2>Example DSL</h2>
+      <pre><code>title: Demo
+artist: AI
+tempo: 90
+time: 4/4
+capo: 2
+key: C
+
+| e:6-0 3-0 2-0 1-0 e:5-2 2-0 1-0 3-0 |
+| e:6-0 e:3-0h e:3-2 e:2-0 e:1-0 e:2-0 e:3-2~ e:1-0 |
+| q:5-3+4-2+3-0+2-1+1-0^ q:1-2/ q:1-(5) q:2-5b |
+| q:1-12&lt;12&gt; q:1-x+2-x q:r q:6-0+3-0+2-0+1-0 |
+
+chords:
+1.1 Am x,0,2,2,1,0</code></pre>
+
+      <h2>Site controls</h2>
+      <p>
+        Top bar buttons: <strong>Share link</strong> (copies the <code>#d=</code> URL for the current score),
+        <strong>Play</strong> / <strong>Stop</strong> (preview audio), <strong>Import</strong> (PNG, JSON or text
+        file), <strong>Export PNG</strong> (2× PNG with the DSL embedded in PNG metadata keyword
+        <code>GuitarSheetDSL</code>; importing or dropping the PNG restores the score). The two views are
+        <strong>Score</strong> and <strong>Text tab</strong>; editing either updates the other. On the score, drag to
+        select columns or chord grids and use <code>Ctrl+C</code> / <code>Ctrl+V</code> to copy and paste at the
+        cursor. The chord panel adds a diagram above the column at the cursor; typing a common chord name fills in
+        its frets automatically.
+      </p>
+    </main>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

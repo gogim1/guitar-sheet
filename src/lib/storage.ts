@@ -1,5 +1,5 @@
 import type { Score } from '../model/types';
-import { parseDsl, serializeScore } from '../model/dsl';
+import { parseDsl, serializeScore, type ParseError } from '../model/dsl';
 
 const SCORE_KEY = 'guitar-sheet:score:v1';
 
@@ -53,15 +53,25 @@ export function shareUrl(score: Score): string {
   return url.toString();
 }
 
-export function loadFromHash(): Score | null {
+/** Result of reading a `#d=` share link; `score` is null when the link cannot be restored. */
+export interface HashLoad {
+  score: Score | null;
+  /** Decoded score text, or null when decoding itself failed (e.g. truncated base64). */
+  dsl: string | null;
+  /** Parse errors found in the decoded text. */
+  errors: ParseError[];
+}
+
+export function loadFromHash(): HashLoad | null {
   const hash = window.location.hash.replace(/^#/, '');
   if (!hash.startsWith('d=')) return null;
+  let dsl: string;
   try {
-    const dsl = b64urlDecode(hash.slice(2));
-    const result = parseDsl(dsl);
-    if (result.errors.length > 0) return null;
-    return result.score;
+    dsl = b64urlDecode(hash.slice(2));
   } catch {
-    return null;
+    return { score: null, dsl: null, errors: [] };
   }
+  const result = parseDsl(dsl);
+  if (result.errors.length > 0) return { score: null, dsl, errors: result.errors };
+  return { score: result.score, dsl, errors: [] };
 }

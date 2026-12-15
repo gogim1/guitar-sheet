@@ -169,6 +169,10 @@ chords:
     importFailed: 'Import failed: {msg}',
     shareCopied: 'Share link copied',
     shareManual: 'Share link generated — copy it from the address bar',
+    shareLongCopied: 'Share link copied ({n} chars) — chat apps may truncate it; for long scores share a PNG or text file instead',
+    shareLongManual: 'Share link generated ({n} chars) — copy it from the address bar; chat apps may truncate it, a PNG or text file is safer',
+    hashInvalid: 'Share link text could not be parsed ({msg}) — the original text is in the Text tab',
+    hashCorrupt: 'Share link is damaged or was truncated — loaded your saved score instead',
   },
 
   dslErrors: {
@@ -349,6 +353,10 @@ chords:
     importFailed: '导入失败：{msg}',
     shareCopied: '分享链接已复制',
     shareManual: '分享链接已生成，请从地址栏复制',
+    shareLongCopied: '分享链接已复制（{n} 字符），部分聊天工具可能截断；长谱建议改用 PNG 或文字谱分享',
+    shareLongManual: '分享链接已生成（{n} 字符），请从地址栏复制；链接较长，聊天工具可能截断，长谱建议改用 PNG 或文字谱分享',
+    hashInvalid: '分享链接里的谱面文字无法解析（{msg}），原文已放在文字谱里',
+    hashCorrupt: '分享链接已损坏或被截断，已改为载入本机保存的谱面',
   },
 
   dslErrors: {

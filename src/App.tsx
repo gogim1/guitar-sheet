@@ -14,17 +14,15 @@ import { downloadBlob, safeFilename, svgToPngBlob } from './lib/png';
 import { dslFromPng } from './lib/pngMeta';
 import { isScore, loadFromHash, loadSaved, saveScore, shareUrl } from './lib/storage';
 import { playScore, type Playback } from './lib/audio';
-import { fill, formatParseError, loadLang, messages, type Lang } from './i18n';
+import { fill, formatParseError, loadLang, messages, type Dict, type Lang } from './i18n';
 
 const DURATION_ORDER: Duration[] = [32, 16, 8, 4, 2, 1];
 
 /** PNG export resolution: twice the on-screen size keeps the tab crisp on phones. */
 const PNG_SCALE = 2;
+/** Share URLs above this length are likely to be truncated by chat apps or QR codes. */
+const SHARE_URL_WARN_LENGTH = 8000;
 const TIME_OPTIONS = ['4/4', '3/4', '2/4', '6/8', '12/8', '5/4'];
-
-function initialScore(): Score {
-  return loadFromHash() ?? loadSaved() ?? defaultScore();
-}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -58,6 +56,47 @@ function isBlankScore(score: Score): boolean {
 /** Text shown in the score text box; empty while the score is blank. */
 function scoreText(score: Score): string {
   return isBlankScore(score) ? '' : serializeScore(score);
+}
+
+interface InitialState {
+  score: Score;
+  dslText: string;
+  dslErrors: ParseError[];
+  view: 'editor' | 'extras';
+  notice: string | null;
+}
+
+/**
+ * Pick the starting score: a valid `#d=` share link wins, otherwise the saved score.
+ * A link that fails to decode or parse is never dropped silently: the broken text is
+ * shown in the text tab with its parse errors so it can be fixed or copied back out.
+ */
+function loadInitial(t: Dict): InitialState {
+  const fallback = loadSaved() ?? defaultScore();
+  const load = loadFromHash();
+  if (!load) {
+    return { score: fallback, dslText: scoreText(fallback), dslErrors: [], view: 'editor', notice: null };
+  }
+  if (load.score) {
+    return { score: load.score, dslText: scoreText(load.score), dslErrors: [], view: 'editor', notice: null };
+  }
+  if (load.dsl === null) {
+    return {
+      score: fallback,
+      dslText: scoreText(fallback),
+      dslErrors: [],
+      view: 'editor',
+      notice: t.toast.hashCorrupt,
+    };
+  }
+  const first = load.errors[0];
+  return {
+    score: fallback,
+    dslText: load.dsl,
+    dslErrors: load.errors,
+    view: 'extras',
+    notice: first ? fill(t.toast.hashInvalid, { msg: formatParseError(first, t) }) : t.toast.hashCorrupt,
+  };
 }
 
 /** Render a help string, turning `backtick` segments into <code>. */
@@ -122,7 +161,8 @@ export default function App() {
   const [lang] = useState<Lang>(loadLang);
   const t = messages(lang);
 
-  const [score, setScore] = useState<Score>(initialScore);
+  const [initial] = useState(() => loadInitial(t));
+  const [score, setScore] = useState<Score>(initial.score);
   const scoreRef = useRef(score);
   const pastRef = useRef<Score[]>([]);
   const futureRef = useRef<Score[]>([]);
@@ -136,13 +176,13 @@ export default function App() {
     const saved = Number(localStorage.getItem('guitar-sheet:per-row'));
     return Number.isFinite(saved) && saved >= 1 ? saved : 4;
   });
-  const [dslText, setDslText] = useState(() => scoreText(score));
-  const [dslErrors, setDslErrors] = useState<ParseError[]>([]);
+  const [dslText, setDslText] = useState(initial.dslText);
+  const [dslErrors, setDslErrors] = useState<ParseError[]>(initial.dslErrors);
   const [chordName, setChordName] = useState('');
   const [chordFrets, setChordFrets] = useState<string[]>(['x', 'x', 'x', 'x', 'x', 'x']);
   const [playing, setPlaying] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [view, setView] = useState<'editor' | 'extras'>('editor');
+  const [view, setView] = useState<'editor' | 'extras'>(initial.view);
   const [dragging, setDragging] = useState(false);
 
   const svgRef = useRef<SVGSVGElement>(null);
@@ -233,11 +273,16 @@ export default function App() {
     showToast(t.toast.pasted);
   }
 
-  function showToast(message: string) {
+  function showToast(message: string, ms = 2400) {
     setToast(message);
     window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), ms);
   }
+
+  useEffect(() => {
+    if (initial.notice) showToast(initial.notice, 5000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     scoreRef.current = score;
@@ -699,12 +744,19 @@ export default function App() {
   async function onShare() {
     const url = shareUrl(scoreRef.current);
     history.replaceState(null, '', url);
+    let copied = false;
     try {
       await navigator.clipboard.writeText(url);
-      showToast(t.toast.shareCopied);
+      copied = true;
     } catch {
-      showToast(t.toast.shareManual);
+      copied = false;
     }
+    if (url.length > SHARE_URL_WARN_LENGTH) {
+      const template = copied ? t.toast.shareLongCopied : t.toast.shareLongManual;
+      showToast(fill(template, { n: url.length }), 5000);
+      return;
+    }
+    showToast(copied ? t.toast.shareCopied : t.toast.shareManual);
   }
 
   function togglePlay() {
