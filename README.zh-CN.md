@@ -92,7 +92,7 @@ chords:
 
 ## PNG 元信息
 
-导出的 PNG 在 `IHDR` 之后写入一个 `iTXt` 块，关键字为 `GuitarSheetDSL`，内容为当前谱面的 DSL 文本。把这张 PNG 直接拖进页面即可还原成可编辑的谱子；`.json` 与 `.txt` 也可以拖入。
+导出的 PNG 在 `IHDR` 之后写入一个 `iTXt` 块，关键字为 `GuitarSheetDSL`，内容为当前谱面的 DSL 文本。把这张 PNG 拖进页面，或点顶栏的「导入」按钮（手机上也方便），即可还原成可编辑的谱子；`.json` 与 `.txt` 也可以用同样的方式导入。
 
 ## 语言
 

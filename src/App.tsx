@@ -148,6 +148,7 @@ export default function App() {
   const svgRef = useRef<SVGSVGElement>(null);
   const dragDepthRef = useRef(0);
   const dslRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const playbackRef = useRef<Playback | null>(null);
   const toastTimerRef = useRef(0);
   const digitRef = useRef({ digits: '', at: 0, timer: 0 });
@@ -904,11 +905,24 @@ export default function App() {
         </nav>
 
         <div className="top-actions">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".png,.json,.txt,image/png,application/json,text/plain"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              void handleFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
           <button type="button" className="btn ghost" onClick={() => void onShare()}>
             {t.topbar.share}
           </button>
           <button type="button" className="btn ghost" onClick={togglePlay}>
             {playing ? t.topbar.stop : t.topbar.play}
+          </button>
+          <button type="button" className="btn ghost" onClick={() => fileInputRef.current?.click()}>
+            {t.topbar.import}
           </button>
           <button type="button" className="btn primary" onClick={() => void exportPng()}>
             {t.topbar.exportPng}

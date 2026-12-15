@@ -92,7 +92,7 @@ Serialization always writes the duration prefix, so the text and the score round
 
 ## PNG metadata
 
-Exported PNGs carry an `iTXt` chunk right after `IHDR`, with the keyword `GuitarSheetDSL` and the current DSL as its value. Drag the PNG onto the page to restore an editable score; `.json` and `.txt` files can be dropped as well.
+Exported PNGs carry an `iTXt` chunk right after `IHDR`, with the keyword `GuitarSheetDSL` and the current DSL as its value. Drag the PNG onto the page, or use the **Import** button (handy on phones), to restore an editable score; `.json` and `.txt` files can be imported the same way.
 
 ## Language
 
