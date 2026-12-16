@@ -336,10 +336,44 @@ export default function App() {
   }, [lang, t]);
 
   useEffect(() => {
-    // Drop the hash after loading a share link so later edits are not overwritten.
-    if (window.location.hash.startsWith('#d=')) {
-      history.replaceState(null, '', window.location.pathname + window.location.search);
-    }
+    const clearHash = () => {
+      // Drop the hash after loading a share link so later edits are not overwritten.
+      if (window.location.hash.startsWith('#d=')) {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+    };
+    clearHash();
+
+    // Pasting another share link into the address bar only changes the hash,
+    // which does not reload the page, so listen for it and swap the score in place.
+    const onHashChange = () => {
+      const load = loadFromHash();
+      if (!load) return;
+      clearHash();
+      if (load.score) {
+        pastRef.current = [];
+        futureRef.current = [];
+        apply(load.score, false);
+        setCursor({ m: 0, c: 0, s: 6 });
+        setView('editor');
+        return;
+      }
+      if (load.dsl === null) {
+        showToast(t.toast.hashCorrupt, 5000);
+        return;
+      }
+      const first = load.errors[0];
+      setDslText(load.dsl);
+      setDslErrors(load.errors);
+      setView('extras');
+      showToast(
+        first ? fill(t.toast.hashInvalid, { msg: formatParseError(first, t) }) : t.toast.hashCorrupt,
+        5000,
+      );
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
