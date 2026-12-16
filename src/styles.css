@@ -237,6 +237,40 @@ body {
     var(--paper);
 }
 
+/* Slim, rounded scrollbars everywhere (score page, sidebar, text tab, text box). */
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(31, 35, 40, 0.2);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(31, 35, 40, 0.36);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(31, 35, 40, 0.24) transparent;
+  }
+}
+
 .sheet {
   background: #fff;
   border-radius: 6px;

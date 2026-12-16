@@ -235,69 +235,118 @@ function LinkLayer({ score, system }: { score: Score; system: SystemLayout }) {
       if (cl) seq.push({ ml, ci, cl, col });
     });
   }
-  const lastMeasure = system.measures[system.measures.length - 1];
-  const systemRight = lastMeasure ? lastMeasure.x + lastMeasure.width - 4 : 0;
+  const firstMeasureIndex = system.measures[0]?.index ?? 0;
+  const firstMeasureX = system.measures[0]?.x ?? MARGIN_X + CLEF_WIDTH;
+
+  // A tie that continues from an earlier system is drawn only on the lower system,
+  // as an arc entering from the left margin into its first note on the same string.
+  for (let stringNo = 1; stringNo <= 6; stringNo += 1) {
+    let prevNote: Note | null = null;
+    for (let mi = firstMeasureIndex - 1; mi >= 0 && !prevNote; mi -= 1) {
+      const measure = score.measures[mi];
+      if (!measure) continue;
+      for (let ci = measure.columns.length - 1; ci >= 0 && !prevNote; ci -= 1) {
+        const found = measure.columns[ci].notes.find((x) => x.string === stringNo);
+        if (found) prevNote = found;
+      }
+    }
+    if (prevNote?.tech?.link !== 'tie') continue;
+    let target: { cl: ColumnLayout; note: Note } | null = null;
+    for (const item of seq) {
+      const found = item.col.notes.find((x) => x.string === stringNo);
+      if (found) {
+        target = { cl: item.cl, note: found };
+        break;
+      }
+    }
+    if (!target) continue;
+    const y = noteY(stringNo, system.y);
+    const x1 = firstMeasureX;
+    let x2 = target.cl.x - labelWidth(noteLabel(target.note)) / 2 - 2;
+    if (x2 - x1 < 8) x2 = x1 + 8;
+    nodes.push(
+      <path
+        key={`tie-in-${system.index}-${stringNo}`}
+        d={`M ${x1} ${y - 4} Q ${(x1 + x2) / 2} ${y - 15} ${x2} ${y - 7}`}
+        fill="none"
+        stroke={INK}
+        strokeWidth={1.1}
+      />,
+    );
+  }
 
   seq.forEach((cur, idx) => {
-    const next = seq[idx + 1];
     for (const n of cur.col.notes) {
       const link = n.tech?.link;
       if (!link) continue;
       const y = noteY(n.string, system.y);
-      if (!next) {
-        // Tie headed into the next system: leave an open arc toward the right edge.
-        if (link === 'tie') {
-          nodes.push(
-            <path
-              key={`tie-open-${cur.ml.index}-${cur.ci}-${n.string}`}
-              d={`M ${cur.cl.x + 6} ${y - 7} Q ${(cur.cl.x + 6 + systemRight) / 2} ${y - 15} ${systemRight} ${y - 4}`}
-              fill="none"
-              stroke={INK}
-              strokeWidth={1.1}
-            />,
-          );
+      // The target is the next note on the same string anywhere later in the system,
+      // so a slide or hammer/pull still shows when other strings sound in between.
+      let target: { cl: ColumnLayout; note: Note } | null = null;
+      for (let j = idx + 1; j < seq.length; j += 1) {
+        const found = seq[j].col.notes.find((x) => x.string === n.string);
+        if (found) {
+          target = { cl: seq[j].cl, note: found };
+          break;
         }
-        continue;
       }
-      const target = next.col.notes.find((x) => x.string === n.string);
+      const dir = link === 'slideUp' ? 1 : -1;
+
       if (!target) continue;
       const a = cur.cl;
-      const b = next.cl;
+      const b = target.cl;
       const mid = (a.x + b.x) / 2;
+      const wa = labelWidth(noteLabel(n));
+      const wb = labelWidth(noteLabel(target.note));
+      let x1 = a.x + wa / 2 + 2;
+      let x2 = b.x - wb / 2 - 2;
+      if (x2 - x1 < 8) {
+        x1 = mid - 4;
+        x2 = mid + 4;
+      }
       if (link === 'tie') {
         nodes.push(
           <path
             key={`tie-${cur.ml.index}-${cur.ci}-${n.string}`}
-            d={`M ${a.x + 6} ${y - 7} Q ${mid} ${y - 17} ${b.x - 6} ${y - 7}`}
+            d={`M ${x1} ${y - 7} Q ${mid} ${y - 17} ${x2} ${y - 7}`}
             fill="none"
             stroke={INK}
             strokeWidth={1.1}
           />,
         );
       } else if (link === 'slideUp' || link === 'slideDown') {
-        const dir = link === 'slideUp' ? 1 : -1;
         nodes.push(
           <line
             key={`sl-${cur.ml.index}-${cur.ci}-${n.string}`}
-            x1={a.x + 7}
+            x1={x1}
             y1={y + dir * 6}
-            x2={b.x - 7}
+            x2={x2}
             y2={y - dir * 6}
             stroke={INK}
-            strokeWidth={1}
+            strokeWidth={1.1}
           />,
         );
       } else {
         nodes.push(
           <g key={`hp-${cur.ml.index}-${cur.ci}-${n.string}`}>
             <path
-              d={`M ${a.x + 7} ${y - 8} Q ${mid} ${y - 16} ${b.x - 7} ${y - 8}`}
+              d={`M ${x1} ${y - 7} Q ${mid} ${y - 12.5} ${x2} ${y - 7}`}
               fill="none"
               stroke={INK}
               strokeWidth={0.9}
               opacity={0.75}
             />
-            <text x={mid} y={y + 4} fontFamily={MONO} fontSize={10} fill={INK} textAnchor="middle">
+            <text
+              x={mid}
+              y={y - 15}
+              fontFamily={MONO}
+              fontSize={9}
+              fill={INK}
+              stroke="#ffffff"
+              strokeWidth={2.6}
+              paintOrder="stroke"
+              textAnchor="middle"
+            >
               {link === 'hammer' ? 'h' : 'p'}
             </text>
           </g>,
@@ -858,21 +907,6 @@ export default function TabSvg({ score, layout, cursor, selection, svgRef, onCel
                   );
                 })()}
               </g>
-            ) : null}
-
-            {/* String count, only next to the first staff */}
-            {system.index === 0 ? (
-              <text
-                x={MARGIN_X - 12}
-                y={staffTop + STAFF_HEIGHT / 2}
-                fontFamily={SANS}
-                fontSize={9}
-                fill="#6b7280"
-                textAnchor="middle"
-                transform={`rotate(-90 ${MARGIN_X - 12} ${staffTop + STAFF_HEIGHT / 2})`}
-              >
-                6-string
-              </text>
             ) : null}
 
             {/* Measure numbers and barlines. The clef bar already opens each system. */}

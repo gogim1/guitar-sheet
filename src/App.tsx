@@ -292,8 +292,17 @@ export default function App() {
   useEffect(() => {
     const el = dslRef.current;
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    const fit = () => {
+      el.style.height = 'auto';
+      // scrollHeight excludes the border (border-box would clip it) and can round
+      // down a fractional line-height, so add the border plus 1px of slack to keep
+      // a perfectly fitting box from showing a nearly full scrollbar.
+      const border = el.offsetHeight - el.clientHeight;
+      el.style.height = `${el.scrollHeight + border + 1}px`;
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
   }, [dslText, view]);
 
   useEffect(() => {
