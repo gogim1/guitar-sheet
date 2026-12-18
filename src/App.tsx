@@ -7,7 +7,7 @@ import {
   pasteClipboard,
   type ScoreClipboard,
 } from './model/clipboard';
-import { lookupChordFrets } from './model/chords';
+import { identifyChord, lookupChordFrets } from './model/chords';
 import { layoutScore } from './render/layout';
 import TabSvg from './render/TabSvg';
 import { downloadBlob, safeFilename, svgToPngBlob } from './lib/png';
@@ -26,6 +26,15 @@ const TIME_OPTIONS = ['4/4', '3/4', '2/4', '6/8', '12/8', '5/4'];
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
+}
+
+function parseChordFretInput(raw: string[]): (number | 'x')[] {
+  return raw.map((value) => {
+    const v = value.trim().toLowerCase();
+    if (!v || v === 'x' || v === '-') return 'x';
+    const n = Number(v);
+    return Number.isFinite(n) ? clamp(Math.round(n), 0, 24) : 'x';
+  });
 }
 
 function normalizeScore(input: Score): Score {
@@ -192,6 +201,7 @@ export default function App() {
   const playbackRef = useRef<Playback | null>(null);
   const toastTimerRef = useRef(0);
   const digitRef = useRef({ digits: '', at: 0, timer: 0 });
+  const autoChordNameRef = useRef('');
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
 
   const layout = useMemo(() => layoutScore(score, { measuresPerRow }), [score, measuresPerRow]);
@@ -326,6 +336,7 @@ export default function App() {
   useEffect(() => {
     setChordName(chordAtCursor?.name ?? '');
     setChordFrets(Array.from({ length: 6 }, (_, i) => String(chordAtCursor?.frets[i] ?? 'x')));
+    autoChordNameRef.current = '';
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chordAtCursor?.id, cursor.m, cursor.c]);
 
@@ -562,13 +573,8 @@ export default function App() {
   /* --------------------------------- Chords --------------------------------- */
 
   function saveChord() {
-    const frets: (number | 'x')[] = chordFrets.map((raw) => {
-      const v = raw.trim().toLowerCase();
-      if (!v || v === 'x' || v === '-') return 'x';
-      const n = Number(v);
-      return Number.isFinite(n) ? clamp(Math.round(n), 0, 24) : 'x';
-    });
-    const name = chordName.trim().replace(/\s+/g, '');
+    const frets = parseChordFretInput(chordFrets);
+    const name = chordName.trim().replace(/\s+/g, '') || identifyChord(frets) || '';
     const target = { m: cursor.m, c: cursor.c };
     edit((sc) => {
       const measure = sc.measures[target.m];
@@ -1279,6 +1285,7 @@ export default function App() {
                 value={chordName}
                 onChange={(e) => {
                   setChordName(e.target.value);
+                  autoChordNameRef.current = '';
                   const known = lookupChordFrets(e.target.value);
                   if (known) setChordFrets(known.map((fret) => String(fret)));
                 }}
@@ -1291,9 +1298,20 @@ export default function App() {
                 <label key={stringNo} className="chord-fret">
                   <input
                     value={chordFrets[i]}
-                    onChange={(e) =>
-                      setChordFrets((prev) => prev.map((v, j) => (j === i ? e.target.value : v)))
-                    }
+                    onChange={(e) => {
+                      const next = chordFrets.map((v, j) => (j === i ? e.target.value : v));
+                      setChordFrets(next);
+                      const currentName = chordName.trim();
+                      if (currentName !== '' && currentName !== autoChordNameRef.current) return;
+                      const guessed = identifyChord(parseChordFretInput(next));
+                      if (guessed) {
+                        autoChordNameRef.current = guessed;
+                        setChordName(guessed);
+                      } else if (currentName !== '') {
+                        autoChordNameRef.current = '';
+                        setChordName('');
+                      }
+                    }}
                     maxLength={2}
                     inputMode="numeric"
                     aria-label={`${STRING_LABELS[stringNo - 1]} string`}

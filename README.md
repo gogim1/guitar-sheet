@@ -57,7 +57,7 @@ The repo ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
 | `a` | Arpeggio (rolled chord, wavy arrow left of the column) |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo; the **Clear** button resets the score to empty |
 
-Techniques are also available as toolbar buttons. Click another string in the same column to build a chord. The **Chord diagrams** panel puts a grid above the column at the cursor: type a common chord name (such as `Am7` or `F#sus4`) and the six frets (low E → high e, `x` for muted) are filled in automatically; edit them if needed, then **Add chord**. Base fret is detected automatically.
+Techniques are also available as toolbar buttons. Click another string in the same column to build a chord. The **Chord diagrams** panel puts a grid above the column at the cursor: type a common chord name (such as `Am7` or `F#sus4`) and the six frets (low E → high e, `x` for muted) are filled in automatically; or leave the name blank and type the frets to have the chord name detected. Edit them if needed, then **Add chord**. Base fret is detected automatically.
 
 ## DSL text format
 

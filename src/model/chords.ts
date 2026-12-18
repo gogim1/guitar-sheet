@@ -1,10 +1,12 @@
 /**
- * Guitar chord shape lookup for the chord diagram panel.
+ * Guitar chord shapes and reverse chord recognition for the chord panel.
  *
  * Shapes are listed from the low E string to the high e string, matching the
- * `chords:` block of the DSL. Common open-position chords come from a small
- * table; everything else is built from a movable E-shape or A-shape barre
- * chord at the lowest fret on the neck.
+ * `chords:` block of the DSL. Open-position chords (including every fingering
+ * on the common "chords by key" chart) come from an explicit table; everything
+ * else is built from a movable E-shape or A-shape barre chord at the lowest
+ * fret on the neck. `identifyChord` reverses the lookup so frets typed by hand
+ * can fill in a missing chord name.
  */
 
 type Shape = (number | 'x')[];
@@ -24,10 +26,13 @@ type Quality =
   | 'm6'
   | 'add9'
   | '5'
+  | 'dim'
   | 'dim7'
-  | 'aug';
+  | 'aug'
+  | 'm7b5'
+  | '7sus4';
 
-/** Open-position favourites that are easier than a barre shape. */
+/** Open-position favourites and the chart fingerings that are easier than a barre. */
 const OPEN: Partial<Record<number, Partial<Record<Quality, Shape>>>> = {
   0: {
     maj: ['x', 3, 2, 0, 1, 0],
@@ -38,6 +43,9 @@ const OPEN: Partial<Record<number, Partial<Record<Quality, Shape>>>> = {
     '6': ['x', 3, 2, 2, 1, 0],
     add9: ['x', 3, 2, 0, 3, 3],
     '9': ['x', 3, 2, 3, 3, 3],
+  },
+  1: {
+    m: ['x', 4, 6, 6, 5, 4],
   },
   2: {
     maj: ['x', 'x', 0, 2, 3, 2],
@@ -51,6 +59,9 @@ const OPEN: Partial<Record<number, Partial<Record<Quality, Shape>>>> = {
     m6: ['x', 'x', 0, 2, 0, 1],
     add9: ['x', 5, 4, 2, 3, 0],
     '9': ['x', 5, 4, 5, 3, 0],
+  },
+  3: {
+    m: ['x', 6, 8, 8, 7, 6],
   },
   4: {
     maj: [0, 2, 2, 1, 0, 0],
@@ -74,10 +85,13 @@ const OPEN: Partial<Record<number, Partial<Record<Quality, Shape>>>> = {
   },
   6: {
     maj: [2, 4, 4, 3, 2, 2],
+    m: [2, 4, 4, 2, 2, 2],
+    '7': [2, 4, 2, 3, 2, 2],
     sus2: ['x', 'x', 4, 6, 7, 4],
   },
   7: {
     maj: [3, 2, 0, 0, 0, 3],
+    m: [3, 5, 5, 3, 3, 3],
     '7': [3, 2, 0, 0, 0, 1],
     maj7: [3, 2, 0, 0, 0, 2],
     sus2: [3, 0, 0, 0, 3, 3],
@@ -86,7 +100,20 @@ const OPEN: Partial<Record<number, Partial<Record<Quality, Shape>>>> = {
     add9: [3, 2, 0, 2, 0, 3],
     '9': [3, 2, 0, 2, 0, 1],
   },
+  8: {
+    m: [4, 6, 6, 4, 4, 4],
+  },
+  9: {
+    maj: ['x', 0, 2, 2, 2, 0],
+    m: ['x', 0, 2, 2, 1, 0],
+    '7': ['x', 0, 2, 0, 2, 0],
+  },
+  10: {
+    maj: ['x', 1, 3, 3, 3, 1],
+  },
   11: {
+    maj: ['x', 2, 4, 4, 4, 2],
+    m: ['x', 2, 4, 4, 3, 2],
     '7': ['x', 2, 1, 2, 0, 2],
   },
 };
@@ -107,8 +134,11 @@ const E_SHAPES: Record<Quality, Shape> = {
   m6: [0, 2, 2, 0, 2, 0],
   add9: [0, 2, 2, 1, 0, 2],
   '5': [0, 2, 2, 'x', 'x', 'x'],
+  dim: [0, 1, 2, 0, 'x', 'x'],
   dim7: [0, 1, 2, 0, 2, 0],
   aug: [0, 3, 2, 1, 1, 0],
+  m7b5: [0, 1, 0, 0, 3, 3],
+  '7sus4': [0, 2, 0, 2, 0, 0],
 };
 
 /** Movable shapes rooted on the A string; the low E string stays muted. */
@@ -127,9 +157,61 @@ const A_SHAPES: Record<Quality, Shape> = {
   m6: ['x', 0, 2, 2, 1, 2],
   add9: ['x', 0, 2, 4, 2, 0],
   '5': ['x', 0, 2, 2, 'x', 'x'],
+  dim: ['x', 0, 1, 2, 1, 'x'],
   dim7: ['x', 0, 1, 2, 1, 2],
   aug: ['x', 0, 3, 2, 2, 1],
+  m7b5: ['x', 0, 1, 2, 1, 3],
+  '7sus4': ['x', 0, 2, 0, 3, 0],
 };
+
+const BASE_PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** Preferred display spelling for each pitch class: sharps except Bb, matching the chart. */
+const PC_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+
+const QUALITY_SUFFIX: Record<Quality, string> = {
+  maj: '',
+  m: 'm',
+  '7': '7',
+  m7: 'm7',
+  maj7: 'maj7',
+  m9: 'm9',
+  maj9: 'maj9',
+  '9': '9',
+  sus2: 'sus2',
+  sus4: 'sus4',
+  '6': '6',
+  m6: 'm6',
+  add9: 'add9',
+  '5': '5',
+  dim: 'dim',
+  dim7: 'dim7',
+  aug: 'aug',
+  m7b5: 'm7b5',
+  '7sus4': '7sus4',
+};
+
+const QUALITY_ORDER: Quality[] = [
+  'maj',
+  'm',
+  '7',
+  'm7',
+  'maj7',
+  'sus2',
+  'sus4',
+  '6',
+  'm6',
+  'add9',
+  'm9',
+  'maj9',
+  '9',
+  '5',
+  'dim',
+  'dim7',
+  'aug',
+  'm7b5',
+  '7sus4',
+];
 
 function parseQuality(raw: string): Quality | null {
   const trimmed = raw.trim();
@@ -184,16 +266,26 @@ function parseQuality(raw: string): Quality | null {
     case 'power':
       return '5';
     case 'dim':
-    case 'dim7':
     case 'o':
-    case 'o7':
     case '°':
+      return 'dim';
+    case 'dim7':
+    case 'o7':
     case '°7':
       return 'dim7';
     case 'aug':
     case '+':
     case '+5':
       return 'aug';
+    case 'm7b5':
+    case 'm7-5':
+    case 'min7b5':
+    case 'ø':
+    case 'ø7':
+      return 'm7b5';
+    case '7sus4':
+    case '7sus':
+      return '7sus4';
     default:
       return null;
   }
@@ -209,13 +301,13 @@ function transpose(shape: Shape, fret: number): Shape {
  * leave whatever the user typed manually untouched.
  */
 export function lookupChordFrets(name: string): (number | 'x')[] | null {
-  const match = /^([A-Ga-g])([#b♯♭]?)(.*)$/.exec(name.trim());
+  const clean = name.normalize('NFKC').trim().replace(/\s+/g, '');
+  const match = /^([A-Ga-g])([#b♯♭]?)(.*)$/.exec(clean);
   if (!match) return null;
 
   const letter = match[1].toUpperCase();
   const accidental = match[2];
-  const basePc: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-  let pc = basePc[letter];
+  let pc = BASE_PC[letter];
   if (accidental === '#' || accidental === '♯') pc += 1;
   if (accidental === 'b' || accidental === '♭') pc -= 1;
   pc = (pc + 12) % 12;
@@ -232,4 +324,123 @@ export function lookupChordFrets(name: string): (number | 'x')[] | null {
   return eFret < aFret
     ? transpose(E_SHAPES[quality], eFret)
     : transpose(A_SHAPES[quality], aFret);
+}
+
+/* --------------------------- Reverse recognition --------------------------- */
+
+/** Open-string MIDI notes for frets[0..5] = low E ... high e. */
+const STRING_OPEN_MIDI = [40, 45, 50, 55, 59, 64];
+
+interface ChordTemplate {
+  quality: Quality;
+  /** Semitones above the root; the perfect fifth (7) is optional in practice. */
+  tones: number[];
+}
+
+/** Ordered from the most specific chord to the simplest one. */
+const TEMPLATES: ChordTemplate[] = [
+  { quality: 'maj7', tones: [0, 4, 7, 11] },
+  { quality: 'm7', tones: [0, 3, 7, 10] },
+  { quality: '7', tones: [0, 4, 7, 10] },
+  { quality: 'm9', tones: [0, 2, 3, 7, 10] },
+  { quality: 'maj9', tones: [0, 2, 4, 7, 11] },
+  { quality: '9', tones: [0, 2, 4, 7, 10] },
+  { quality: 'm7b5', tones: [0, 3, 6, 10] },
+  { quality: '7sus4', tones: [0, 5, 7, 10] },
+  { quality: 'add9', tones: [0, 2, 4, 7] },
+  { quality: 'm6', tones: [0, 3, 7, 9] },
+  { quality: '6', tones: [0, 4, 7, 9] },
+  { quality: 'dim7', tones: [0, 3, 6, 9] },
+  { quality: 'm', tones: [0, 3, 7] },
+  { quality: 'maj', tones: [0, 4, 7] },
+  { quality: 'sus4', tones: [0, 5, 7] },
+  { quality: 'sus2', tones: [0, 2, 7] },
+  { quality: 'dim', tones: [0, 3, 6] },
+  { quality: 'aug', tones: [0, 4, 8] },
+  { quality: '5', tones: [0, 7] },
+];
+
+let exactIndex: Record<string, string> | null = null;
+
+/** Exact shape -> name, seeded with the chart tables first so their names win. */
+function exactChordIndex(): Record<string, string> {
+  if (exactIndex) return exactIndex;
+  const index: Record<string, string> = {};
+  const add = (name: string, shape: Shape | undefined) => {
+    if (!shape) return;
+    const key = shape.join(',');
+    if (!(key in index)) index[key] = name;
+  };
+
+  for (const [pcKey, byQuality] of Object.entries(OPEN)) {
+    if (!byQuality) continue;
+    const pc = Number(pcKey);
+    for (const [quality, shape] of Object.entries(byQuality)) {
+      add(PC_NAMES[pc] + QUALITY_SUFFIX[quality as Quality], shape);
+    }
+  }
+  for (let pc = 0; pc < 12; pc += 1) {
+    for (const quality of QUALITY_ORDER) {
+      const name = PC_NAMES[pc] + QUALITY_SUFFIX[quality];
+      const shape = lookupChordFrets(name);
+      if (shape) add(name, shape);
+    }
+  }
+
+  exactIndex = index;
+  return index;
+}
+
+function matchByPitchClass(pitchClasses: number[], bassPc: number): string | null {
+  let best: { name: string; score: number } | null = null;
+  for (let root = 0; root < 12; root += 1) {
+    const relative = new Set(pitchClasses.map((pc) => (pc - root + 12) % 12));
+    if (!relative.has(0)) continue;
+
+    TEMPLATES.forEach((template, templateIndex) => {
+      if (![...relative].every((step) => template.tones.includes(step))) return;
+      // Allow the fifth to be left out, but every other chord tone must sound.
+      const essential = template.tones.filter((step) => step !== 7 || template.tones.length === 2);
+      if (!essential.every((step) => relative.has(step))) return;
+
+      const omitted = template.tones.filter((step) => !relative.has(step)).length;
+      let score = omitted * 10 + templateIndex * 0.1;
+      if (root !== bassPc) score += 4;
+      if (best && score >= best.score) return;
+
+      let name = PC_NAMES[root] + QUALITY_SUFFIX[template.quality];
+      if (root !== bassPc) name += `/${PC_NAMES[bassPc]}`;
+      best = { name, score };
+    });
+  }
+  return best ? (best as { name: string }).name : null;
+}
+
+/**
+ * Guess the chord name for manually entered frets (low E → high e, 'x' muted).
+ * Exact matches with the library return the chart spelling; other voicings are
+ * identified by their pitch classes, adding a slash bass note when inverted.
+ */
+export function identifyChord(frets: (number | 'x')[]): string | null {
+  if (!Array.isArray(frets) || frets.length !== 6) return null;
+  const clean: (number | 'x')[] = frets.map((fret) => {
+    if (fret === 'x') return 'x';
+    const n = Number(fret);
+    if (!Number.isFinite(n)) return 'x';
+    return Math.max(0, Math.min(24, Math.round(n)));
+  });
+
+  const exact = exactChordIndex()[clean.join(',')];
+  if (exact) return exact;
+
+  const pitchClasses: number[] = [];
+  let bassPc = -1;
+  clean.forEach((fret, i) => {
+    if (fret === 'x') return;
+    const pc = (STRING_OPEN_MIDI[i] + fret) % 12;
+    if (bassPc < 0) bassPc = pc;
+    if (!pitchClasses.includes(pc)) pitchClasses.push(pc);
+  });
+  if (bassPc < 0 || pitchClasses.length < 2) return null;
+  return matchByPitchClass(pitchClasses, bassPc);
 }
