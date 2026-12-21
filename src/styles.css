@@ -305,6 +305,11 @@ body {
   stroke-width: 1;
 }
 
+/* Column currently sounding during preview; stripped from PNG exports. */
+.playhead {
+  pointer-events: none;
+}
+
 .keypad {
   display: flex;
   align-items: center;

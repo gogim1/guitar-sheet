@@ -26,6 +26,8 @@ interface TabSvgProps {
   layout: ScoreLayout;
   cursor: Cursor | null;
   selection: ScoreSelection | null;
+  /** Column currently sounding during preview playback. */
+  playhead: SelectionPoint | null;
   svgRef: React.RefObject<SVGSVGElement>;
   onCellClick: (m: number, c: number, s: number) => void;
   onSelect: (selection: ScoreSelection | null) => void;
@@ -644,7 +646,7 @@ function Header({ score, layout }: { score: Score; layout: ScoreLayout }) {
   );
 }
 
-export default function TabSvg({ score, layout, cursor, selection, svgRef, onCellClick, onSelect }: TabSvgProps) {
+export default function TabSvg({ score, layout, cursor, selection, playhead, svgRef, onCellClick, onSelect }: TabSvgProps) {
   const dragCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => dragCleanupRef.current?.(), []);
 
@@ -799,7 +801,14 @@ export default function TabSvg({ score, layout, cursor, selection, svgRef, onCel
     }
     const anchor = hit ?? pickChord(p);
     if (!anchor) return;
-    startDrag('chords', e, anchor, hit ? () => onCellClick(anchor.m, anchor.c, cursor?.s ?? 6) : undefined);
+    // A click on a grid selects that chord (and moves the cursor to edit it); dragging selects a range.
+    const onClick = hit
+      ? () => {
+          onCellClick(hit.m, hit.c, cursor?.s ?? 6);
+          onSelect({ kind: 'chords', from: hit, to: hit });
+        }
+      : undefined;
+    startDrag('chords', e, anchor, onClick);
   };
 
   const cursorMeasure: MeasureLayout | undefined = cursor
@@ -811,6 +820,10 @@ export default function TabSvg({ score, layout, cursor, selection, svgRef, onCel
   const cursorSystem = cursor
     ? layout.systems.find((s) => s.measures.some((ml) => ml.index === cursor.m))
     : undefined;
+  const playMeasure = playhead
+    ? layout.systems.flatMap((s) => s.measures).find((ml) => ml.index === playhead.m)
+    : undefined;
+  const playCol = playMeasure?.columns[playhead?.c ?? -1];
 
   return (
     <svg
@@ -936,6 +949,22 @@ export default function TabSvg({ score, layout, cursor, selection, svgRef, onCel
             <LinkLayer score={score} system={system} />
             <NoteLayer score={score} system={system} />
             <SelectionLayer score={score} selection={selection} system={system} />
+
+            {/* Playback position during preview, stripped from PNG exports. */}
+            {playCol && playMeasure && system.measures.some((ml) => ml.index === playMeasure.index) ? (
+              <rect
+                className="playhead"
+                x={playCol.x - Math.max(14, playCol.width - 2) / 2}
+                y={staffTop - 12}
+                width={Math.max(14, playCol.width - 2)}
+                height={STAFF_HEIGHT + STEM_SPACE + 14}
+                rx={4}
+                fill="rgba(5, 150, 105, 0.14)"
+                stroke="#059669"
+                strokeWidth={1.2}
+                pointerEvents="none"
+              />
+            ) : null}
 
             {/* Cursor */}
             {cursor && cursorCol && cursorSystem === system ? (

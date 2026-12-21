@@ -13,7 +13,7 @@ export async function svgToPngBlob(
   clone.setAttribute('width', String(width));
   clone.setAttribute('height', String(height));
   clone.removeAttribute('tabindex');
-  clone.querySelectorAll('.hit-rect, .editor-cursor, .selection-layer').forEach((el) => el.remove());
+  clone.querySelectorAll('.hit-rect, .editor-cursor, .selection-layer, .playhead').forEach((el) => el.remove());
 
   const xml = new XMLSerializer().serializeToString(clone);
   const svgBlob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });

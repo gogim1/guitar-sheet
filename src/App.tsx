@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChordDiagram, Cursor, Duration, LinkType, Note, Score, ScoreSelection } from './model/types';
+import type { ChordDiagram, Cursor, Duration, LinkType, Note, Score, ScoreSelection, SelectionPoint } from './model/types';
 import { defaultScore, restMeasure, SAMPLE_DSL, STRING_LABELS, uid } from './model/score';
 import { parseDsl, serializeScore, type ParseError } from './model/dsl';
 import {
   copySelection as copyToClipboard,
+  deleteSelection as deleteSelectionInScore,
   pasteClipboard,
   type ScoreClipboard,
 } from './model/clipboard';
@@ -190,6 +191,7 @@ export default function App() {
   const [chordName, setChordName] = useState('');
   const [chordFrets, setChordFrets] = useState<string[]>(['x', 'x', 'x', 'x', 'x', 'x']);
   const [playing, setPlaying] = useState(false);
+  const [playingAt, setPlayingAt] = useState<SelectionPoint | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<'editor' | 'extras'>(initial.view);
   const [dragging, setDragging] = useState(false);
@@ -281,6 +283,17 @@ export default function App() {
     apply(result.score);
     setSelection(result.selection);
     showToast(t.toast.pasted);
+  }
+
+  /** Remove every selected column or chord diagram, or clear the selection if nothing matched. */
+  function deleteSelected() {
+    if (!selection) return;
+    const next = deleteSelectionInScore(scoreRef.current, selection);
+    if (!next) {
+      setSelection(null);
+      return;
+    }
+    apply(next);
   }
 
   function showToast(message: string, ms = 2400) {
@@ -813,12 +826,19 @@ export default function App() {
       playbackRef.current?.stop();
       playbackRef.current = null;
       setPlaying(false);
+      setPlayingAt(null);
       return;
     }
-    playbackRef.current = playScore(scoreRef.current, cursor.m, () => {
-      playbackRef.current = null;
-      setPlaying(false);
-    });
+    playbackRef.current = playScore(
+      scoreRef.current,
+      cursor.m,
+      () => {
+        playbackRef.current = null;
+        setPlaying(false);
+        setPlayingAt(null);
+      },
+      setPlayingAt,
+    );
     setPlaying(true);
   }
 
@@ -871,12 +891,14 @@ export default function App() {
     switch (e.key) {
       case 'Backspace':
         e.preventDefault();
-        if (noteAtCursor) clearNote();
+        if (selection) deleteSelected();
+        else if (noteAtCursor) clearNote();
         else deleteColumn();
         break;
       case 'Delete':
         e.preventDefault();
-        deleteColumn();
+        if (selection) deleteSelected();
+        else deleteColumn();
         break;
       case 'Enter':
         e.preventDefault();
@@ -1153,7 +1175,12 @@ export default function App() {
               <button type="button" className="tool-btn" onClick={insertColumnAfter} title={t.toolbar.insertColumnTitle}>
                 {t.toolbar.insertColumn}
               </button>
-              <button type="button" className="tool-btn" onClick={deleteColumn} title={t.toolbar.deleteColumnTitle}>
+              <button
+                type="button"
+                className="tool-btn"
+                onClick={() => (selection?.kind === 'columns' ? deleteSelected() : deleteColumn())}
+                title={t.toolbar.deleteColumnTitle}
+              >
                 {t.toolbar.deleteColumn}
               </button>
               <button type="button" className="tool-btn" onClick={addMeasure}>
@@ -1187,6 +1214,7 @@ export default function App() {
                 layout={layout}
                 cursor={cursor}
                 selection={selection}
+                playhead={playing ? playingAt : null}
                 svgRef={svgRef}
                 onCellClick={handleCellClick}
                 onSelect={setSelection}
@@ -1211,7 +1239,7 @@ export default function App() {
             <button type="button" className="key-btn" onClick={() => setNoteAt(cursor, 'x')}>
               x
             </button>
-            <button type="button" className="key-btn" onClick={clearNote}>
+            <button type="button" className="key-btn" onClick={() => (selection ? deleteSelected() : clearNote())}>
               ⌫
             </button>
           </div>
@@ -1325,7 +1353,12 @@ export default function App() {
               <button type="button" className="btn" onClick={saveChord}>
                 {chordAtCursor ? t.chords.update : t.chords.add}
               </button>
-              <button type="button" className="btn ghost" onClick={deleteChord} disabled={!chordAtCursor}>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => (selection?.kind === 'chords' ? deleteSelected() : deleteChord())}
+                disabled={!chordAtCursor && selection?.kind !== 'chords'}
+              >
                 {t.chords.delete}
               </button>
             </div>

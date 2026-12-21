@@ -166,13 +166,23 @@ export interface Playback {
   durationMs: number;
 }
 
+export interface PlaybackPosition {
+  m: number;
+  c: number;
+}
+
 interface Voice {
   gain: GainNode;
   source: AudioBufferSourceNode;
 }
 
 /** Play the score from the given measure. */
-export function playScore(score: Score, startMeasure: number, onEnd?: () => void): Playback {
+export function playScore(
+  score: Score,
+  startMeasure: number,
+  onEnd?: () => void,
+  onPosition?: (position: PlaybackPosition) => void,
+): Playback {
   const ac = audioContext();
   void ac.resume();
 
@@ -186,6 +196,8 @@ export function playScore(score: Score, startMeasure: number, onEnd?: () => void
   const startTime = ac.currentTime + 0.15;
   const start = Math.max(0, Math.min(startMeasure, score.measures.length - 1));
   const panFor = (stringNo: number) => Math.max(-0.6, Math.min(0.6, (stringNo - 3.5) * 0.07));
+  /** When each column starts on the audio clock, used to drive the playhead. */
+  const starts: { m: number; c: number; at: number }[] = [];
   let measureAt = startTime;
   let soundingUntil = startTime;
 
@@ -197,6 +209,7 @@ export function playScore(score: Score, startMeasure: number, onEnd?: () => void
       const column = measure.columns[ci];
       const span = (4 / column.duration) * (column.dotted ? 1.5 : 1);
       const at = measureAt + offset * secondsPerQuarter;
+      starts.push({ m: mi, c: ci, at });
 
       // Accent the beat, the off-beat a little less: it keeps time audible.
       const onBeat = Math.abs(offset - Math.round(offset)) < 1e-6;
@@ -280,8 +293,38 @@ export function playScore(score: Score, startMeasure: number, onEnd?: () => void
   const ending = Math.min(soundingUntil, measureAt + 1.5);
   const durationMs = Math.max(0, (Math.max(ending, measureAt) - ac.currentTime) * 1000);
   let finished = false;
+  let raf = 0;
+  let lastPosition = '';
+
+  // Follow the audio clock instead of timers so the playhead stays in step with the sound.
+  if (onPosition && starts.length > 0) {
+    const tick = () => {
+      if (finished) return;
+      const now = ac.currentTime;
+      let current = starts[0];
+      for (const item of starts) {
+        if (item.at <= now + 0.005) current = item;
+        else break;
+      }
+      const key = `${current.m}:${current.c}`;
+      if (key !== lastPosition) {
+        lastPosition = key;
+        onPosition({ m: current.m, c: current.c });
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+    raf = window.requestAnimationFrame(tick);
+  }
+
+  const stopClock = () => {
+    if (raf) {
+      window.cancelAnimationFrame(raf);
+      raf = 0;
+    }
+  };
 
   const teardown = () => {
+    stopClock();
     for (const source of sources) {
       try {
         source.stop();
@@ -295,6 +338,7 @@ export function playScore(score: Score, startMeasure: number, onEnd?: () => void
 
   const timer = window.setTimeout(() => {
     finished = true;
+    stopClock();
     // Let the room tail die out instead of cutting it.
     bus.out.gain.setTargetAtTime(0, ac.currentTime, 0.08);
     window.setTimeout(teardown, 400);
@@ -306,6 +350,7 @@ export function playScore(score: Score, startMeasure: number, onEnd?: () => void
     stop: () => {
       if (finished) return;
       finished = true;
+      stopClock();
       window.clearTimeout(timer);
       const now = ac.currentTime;
       bus.out.gain.cancelScheduledValues(now);

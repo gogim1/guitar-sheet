@@ -102,6 +102,52 @@ export function copySelection(score: Score, selection: ScoreSelection): ScoreCli
   return { kind: 'columns', columns: picked, chords: chords.sort((x, y) => x.offset - y.offset) };
 }
 
+/** Delete every selected column (with its chords) or chord diagram; null when nothing was removed. */
+export function deleteSelection(score: Score, selection: ScoreSelection): Score | null {
+  const [a, b] = ordered(selection);
+  const measures = score.measures.slice();
+  let changed = false;
+
+  if (selection.kind === 'chords') {
+    for (let mi = a.m; mi <= b.m; mi += 1) {
+      const measure = measures[mi];
+      if (!measure?.chords?.length) continue;
+      const chords = measure.chords.filter(
+        (chord) => !((mi > a.m || chord.column >= a.c) && (mi < b.m || chord.column <= b.c)),
+      );
+      if (chords.length === measure.chords.length) continue;
+      changed = true;
+      if (chords.length > 0) {
+        measures[mi] = { ...measure, chords };
+      } else {
+        const next = { ...measure };
+        delete next.chords;
+        measures[mi] = next;
+      }
+    }
+    return changed ? { ...score, measures } : null;
+  }
+
+  for (let mi = a.m; mi <= b.m; mi += 1) {
+    const measure = measures[mi];
+    if (!measure) continue;
+    const first = mi === a.m ? Math.max(0, a.c) : 0;
+    const last = mi === b.m ? Math.min(measure.columns.length - 1, b.c) : measure.columns.length - 1;
+    if (last < first) continue;
+    const count = last - first + 1;
+    const columns = [...measure.columns.slice(0, first), ...measure.columns.slice(last + 1)];
+    const chords = measure.chords
+      ?.filter((chord) => chord.column < first || chord.column > last)
+      .map((chord) => (chord.column > last ? { ...chord, column: chord.column - count } : chord));
+    const next = { ...measure, columns };
+    if (chords && chords.length > 0) next.chords = chords;
+    else delete next.chords;
+    measures[mi] = next;
+    changed = true;
+  }
+  return changed ? { ...score, measures } : null;
+}
+
 /** Paste a clipboard block at the cursor. Pasted columns are inserted before the cursor column. */
 export function pasteClipboard(
   score: Score,

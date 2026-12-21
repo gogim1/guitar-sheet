@@ -148,7 +148,7 @@ chords:
       '`←/→/↑/↓` move cursor, `Enter` insert column, `Delete` delete column',
       '`x` dead, `h/p/t` hammer/pull/tie, `/ \\` slides, `b` bend, `v` vibrato, `*` harmonic',
       '`[` / `]` change duration, `.` dotted, `Ctrl+Z` / `Ctrl+Shift+Z` undo / redo',
-      'Drag to select columns or chord grids; `Ctrl+C` / `Ctrl+V` copy / paste at the cursor, `Esc` clears the selection',
+      'Drag to select columns or chord grids; click a chord grid to select it; `Ctrl+C` / `Ctrl+V` copy / paste at the cursor; `Delete` removes the selection; `Esc` clears it',
     ],
   },
 
@@ -332,7 +332,7 @@ chords:
       '`←/→/↑/↓` 移动光标，`Enter` 插入列，`Delete` 删除列',
       '`x` 闷音，`h/p/t` 击勾连连音，`/ \\` 滑音，`b` 推弦，`v` 揉弦，`*` 泛音',
       '`[` / `]` 改时值，`.` 附点，`Ctrl+Z` / `Ctrl+Shift+Z` 撤销 / 恢复',
-      '在谱面上按住拖动可圈选列或和弦图，`Ctrl+C` / `Ctrl+V` 在光标处复制 / 粘贴，`Esc` 取消选区',
+      '在谱面上按住拖动可圈选列或和弦图，点击和弦图可单独选中；`Ctrl+C` / `Ctrl+V` 在光标处复制 / 粘贴，`Delete` 删除选中内容，`Esc` 取消选区',
     ],
   },
 
