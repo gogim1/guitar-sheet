@@ -30,6 +30,10 @@ export function columnWidth(c: Column): number {
     if (n.tech?.ghost) w += 6;
     if (typeof n.tech?.harmonic === 'number') w += 10;
     if (n.tech?.vibrato) w += 4;
+    if (typeof n.tech?.slideTo === 'number') {
+      w += 15;
+      if (n.tech.slideTo >= 10) w += 3;
+    }
   }
   return w;
 }
@@ -127,6 +131,12 @@ export function layoutScore(score: Score, opts: LayoutOptions = {}): ScoreLayout
 export interface StemGroup {
   colIndices: number[];
   beams: number;
+  /** Beam count for each column, parallel to `colIndices` (1 = eighth, 2 = sixteenth, 3 = 32nd). */
+  colBeams: number[];
+}
+
+function beamCount(duration: Duration): number {
+  return duration === 8 ? 1 : duration === 16 ? 2 : 3;
 }
 
 /** Group stems/beams by beat: columns shorter than a quarter note are beamed together. */
@@ -141,7 +151,8 @@ export function stemGroups(measure: Measure, beatUnit: number): StemGroup[] {
     if (c.duration >= 8 && c.notes.length > 0) {
       const beat = Math.floor(start / beatUnit + 1e-6);
       const indices = [i];
-      let beams = c.duration === 8 ? 1 : c.duration === 16 ? 2 : 3;
+      const colBeams = [beamCount(c.duration)];
+      let beams = colBeams[0];
       let pos = start + units;
       let j = i + 1;
       while (j < measure.columns.length) {
@@ -150,11 +161,13 @@ export function stemGroups(measure: Measure, beatUnit: number): StemGroup[] {
         const nextBeat = Math.floor(pos / beatUnit + 1e-6);
         if (nextBeat !== beat) break;
         indices.push(j);
-        beams = Math.max(beams, n.duration === 8 ? 1 : n.duration === 16 ? 2 : 3);
+        const count = beamCount(n.duration);
+        colBeams.push(count);
+        beams = Math.max(beams, count);
         pos += durUnits(n.duration, n.dotted);
         j += 1;
       }
-      groups.push({ colIndices: indices, beams });
+      groups.push({ colIndices: indices, beams, colBeams });
       i = j;
       start = pos;
       continue;

@@ -223,12 +223,12 @@ export function playScore(
       // A rolled chord speaks from the lowest string up.
       const ordered = spread > 0 ? [...notes].sort((a, b) => sounding(a) - sounding(b)) : notes;
 
+      const columnSeconds = span * secondsPerQuarter;
       for (let ni = 0; ni < ordered.length; ni += 1) {
         const note = ordered[ni];
         const midi = sounding(note);
         if (midi < 21 || midi > 108) continue;
         const when = at + ni * spread;
-        const buffer = toneBuffer(ac, midi);
         const previous = byString.get(note.string);
 
         // A tie means the string keeps ringing: nothing new is plucked here.
@@ -253,16 +253,32 @@ export function playScore(
           }
         }
 
+        const voices = [...(previous?.voices ?? [])];
+        const buffer = toneBuffer(ac, midi);
         const gain = ac.createGain();
-        const lift = slurred ? 0.45 : 1;
-        const level = 0.3 * accent * lift * balanceFor(midi) * (0.94 + 0.06 * jitter(mi * 97 + ci * 31 + note.string));
+        const level =
+          0.3 * accent * (slurred ? 0.45 : 1) * balanceFor(midi) * (0.94 + 0.06 * jitter(mi * 97 + ci * 31 + note.string));
         gain.gain.setValueAtTime(0, when);
         gain.gain.linearRampToValueAtTime(level, when + (slurred ? 0.003 : 0.006));
 
         const source = ac.createBufferSource();
         source.buffer = buffer;
         // A few cents of drift keeps repeated notes from sounding mechanical.
-        source.playbackRate.value = 2 ** (((jitter(mi * 13 + ci * 7 + note.string) * 2 - 1) * 4) / 1200);
+        const baseRate = 2 ** (((jitter(mi * 13 + ci * 7 + note.string) * 2 - 1) * 4) / 1200);
+        source.playbackRate.setValueAtTime(baseRate, when);
+        // Quick slide: pluck the starting fret once, then glide the string pitch to the target fret.
+        if (typeof note.tech?.slideTo === 'number' && typeof note.fret === 'number') {
+          const targetMidi = OPEN_MIDI[note.string - 1] + note.tech.slideTo + capo;
+          if (targetMidi >= 21 && targetMidi <= 108 && targetMidi !== midi) {
+            const hold = Math.min(0.035, columnSeconds * 0.25);
+            const glide = Math.max(0.055, Math.min(0.12, columnSeconds * 0.55));
+            source.playbackRate.setValueAtTime(baseRate, when + hold);
+            source.playbackRate.exponentialRampToValueAtTime(
+              baseRate * 2 ** ((targetMidi - midi) / 12),
+              when + hold + glide,
+            );
+          }
+        }
         source.connect(gain);
 
         let tail: AudioNode = gain;
@@ -276,12 +292,13 @@ export function playScore(
 
         source.start(when);
         sources.push(source);
+        voices.push({ gain, source });
+        soundingUntil = Math.max(soundingUntil, when + buffer.duration);
         byString.set(note.string, {
-          voices: [...(previous?.voices ?? []), { gain, source }],
+          voices,
           link: note.tech?.link,
           midi,
         });
-        soundingUntil = Math.max(soundingUntil, when + buffer.duration);
       }
 
       offset += span;

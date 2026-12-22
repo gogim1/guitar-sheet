@@ -228,6 +228,49 @@ body {
   color: #fff;
 }
 
+.slide-to-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.slide-to-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  padding: 5px;
+  background: var(--panel);
+  border: 1px solid #d8cfbf;
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(40, 32, 20, 0.14);
+}
+
+.tool-input {
+  width: 56px;
+  padding: 3px 5px;
+  border: 1px solid #d8cfbf;
+  border-radius: 6px;
+  background: #fff;
+  font: 12px var(--sans);
+  color: #3f3a33;
+  text-align: center;
+}
+
+.tool-input::placeholder {
+  color: #a49b8c;
+}
+
+.tool-input:focus {
+  outline: 2px solid rgba(63, 58, 51, 0.18);
+  outline-offset: 1px;
+  border-color: #b9ad99;
+}
+
+.tool-input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .sheet-scroll {
   flex: 1;
   overflow: auto;

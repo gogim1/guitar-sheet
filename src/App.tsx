@@ -195,10 +195,13 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView] = useState<'editor' | 'extras'>(initial.view);
   const [dragging, setDragging] = useState(false);
+  const [slideToOpen, setSlideToOpen] = useState(false);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const dragDepthRef = useRef(0);
   const dslRef = useRef<HTMLTextAreaElement>(null);
+  const slideToWrapRef = useRef<HTMLDivElement>(null);
+  const slideToInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const playbackRef = useRef<Playback | null>(null);
   const toastTimerRef = useRef(0);
@@ -411,6 +414,19 @@ export default function App() {
 
   useEffect(() => () => playbackRef.current?.stop(), []);
 
+  // Quick-slide dropdown: focus its field when opened and close on outside clicks.
+  useEffect(() => {
+    if (!slideToOpen) return;
+    const input = slideToInputRef.current;
+    input?.focus();
+    input?.select();
+    const onPointerDown = (e: PointerEvent) => {
+      if (!slideToWrapRef.current?.contains(e.target as Node)) setSlideToOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [slideToOpen]);
+
   /* ------------------------------- Note editing ------------------------------- */
 
   function setNoteAt(at: Cursor, fret: number | 'x') {
@@ -464,6 +480,31 @@ export default function App() {
       const tech = { ...(n.tech ?? {}) };
       if (tech.link === link) delete tech.link;
       else tech.link = link;
+      return { ...n, tech };
+    });
+  }
+
+  /** Toggle the quick-slide dropdown where the user types the target fret explicitly. */
+  function toggleSlideTo() {
+    if (typeof noteAtCursor?.fret !== 'number') return;
+    setSlideToOpen((open) => !open);
+  }
+
+  /** Explicit target fret entry: empty removes the slide; a valid 0-24 value applies it. */
+  function setSlideToTarget(raw: string) {
+    const value = raw.trim();
+    if (value !== '' && !/^\d{1,2}$/.test(value)) return;
+    mutateCurrentNote((n) => {
+      if (typeof n.fret !== 'number') return n;
+      const tech = { ...(n.tech ?? {}) };
+      if (value === '') {
+        if (typeof tech.slideTo !== 'number') return n;
+        delete tech.slideTo;
+        return { ...n, tech };
+      }
+      const target = Number(value);
+      if (!Number.isInteger(target) || target < 0 || target > 24 || tech.slideTo === target) return n;
+      tech.slideTo = target;
       return { ...n, tech };
     });
   }
@@ -964,6 +1005,10 @@ export default function App() {
         e.preventDefault();
         toggleFlag('vibrato');
         break;
+      case 'g':
+        e.preventDefault();
+        toggleSlideTo();
+        break;
       case 'a':
         e.preventDefault();
         toggleArpeggio();
@@ -1130,6 +1175,42 @@ export default function App() {
               >
                 {t.toolbar.vibrato}
               </button>
+              <div className="slide-to-wrap" ref={slideToWrapRef}>
+                <button
+                  type="button"
+                  className={`tool-btn ${typeof tech?.slideTo === 'number' ? 'active' : ''}`}
+                  onClick={toggleSlideTo}
+                  title={t.toolbar.slideToTitle}
+                  aria-expanded={slideToOpen}
+                >
+                  {t.toolbar.slideTo}
+                </button>
+                {slideToOpen && (
+                  <div className="slide-to-pop">
+                    <input
+                      ref={slideToInputRef}
+                      className="tool-input"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={2}
+                      autoComplete="off"
+                      value={typeof tech?.slideTo === 'number' ? String(tech.slideTo) : ''}
+                      disabled={typeof noteAtCursor?.fret !== 'number'}
+                      placeholder={t.toolbar.slideToPlaceholder}
+                      aria-label={t.toolbar.slideToInputTitle}
+                      title={t.toolbar.slideToInputTitle}
+                      onChange={(e) => setSlideToTarget(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === 'Escape') {
+                          e.preventDefault();
+                          setSlideToOpen(false);
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
                 className={`tool-btn ${tech?.bend ? 'active' : ''}`}

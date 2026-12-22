@@ -91,7 +91,9 @@
           this string, <code>p</code> pull-off, <code>t</code> tie to the next note on this string (keep the same
           fret to sustain), <code>/</code> slide up, <code>\</code> slide down, <code>~</code> vibrato,
           <code>b</code> bend, <code>*</code> natural harmonic, <code>&lt;N&gt;</code> artificial harmonic node,
-          e.g. <code>1-12&lt;12&gt;</code>. Example transitions: <code>e:3-0h e:3-2</code>,
+          e.g. <code>1-12&lt;12&gt;</code>, <code>slN</code> quick slide: pluck the fret once, then
+          quickly slide to fret <code>N</code> on the same string, e.g. <code>s:4-4sl6</code> (prints
+          <code>4/6</code>). Example transitions: <code>e:3-0h e:3-2</code>,
           <code>e:1-2/ e:1-4</code>.
         </li>
         <li><strong>Comments:</strong> <code>#</code> starts a comment that runs to the end of the line.</li>
@@ -118,6 +120,7 @@ capo: 2
 key: C
 
 | e:6-0 3-0 2-0 1-0 e:5-2 2-0 1-0 3-0 |
+| e:6-0 s:4-4sl6 s:2-5 s:3-4 s:4-6 s:2-4 s:3-4 h:r |
 | e:6-0 e:3-0h e:3-2 e:2-0 e:1-0 e:2-0 e:3-2~ e:1-0 |
 | q:5-3+4-2+3-0+2-1+1-0^ q:1-2/ q:1-(5) q:2-5b |
 | q:1-12&lt;12&gt; q:1-x+2-x q:r q:6-0+3-0+2-0+1-0 |

@@ -25,6 +25,7 @@ function techSuffix(n: Note): string {
   if (t.bend) s += 'b';
   if (t.harmonic === 'natural') s += '*';
   else if (typeof t.harmonic === 'number') s += `<${t.harmonic}>`;
+  if (typeof t.slideTo === 'number') s += `sl${t.slideTo}`;
   return s;
 }
 
@@ -83,7 +84,7 @@ export interface ParseResult {
   errors: ParseError[];
 }
 
-const NOTE_RE = /^([1-6])-(x|\((\d+)\)|\d+)((?:h|p|t|b|~|\/|\\|\*|<[^>]*>)*)$/;
+const NOTE_RE = /^([1-6])-(x|\((\d+)\)|\d+)((?:sl\d+|h|p|t|b|~|\/|\\|\*|<[^>]*>)*)$/;
 
 function parseNoteToken(tok: string): Note | null {
   const m = NOTE_RE.exec(tok);
@@ -111,6 +112,14 @@ function parseNoteToken(tok: string): Note | null {
       const node = Number(suffix.slice(1, end));
       if (Number.isFinite(node) && node > 0) tech.harmonic = node;
       suffix = suffix.slice(end + 1);
+      continue;
+    }
+    const slideTo = /^sl(\d+)/.exec(suffix);
+    if (slideTo) {
+      const target = Number(slideTo[1]);
+      if (!Number.isInteger(target) || target < 0 || target > 24) return null;
+      tech.slideTo = target;
+      suffix = suffix.slice(slideTo[0].length);
       continue;
     }
     const ch = suffix[0];

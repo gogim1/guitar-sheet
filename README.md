@@ -9,7 +9,8 @@ A static web app for writing and editing pure guitar tablature (Guitar Pro "TAB 
 - Notes plucked together are joined by a vertical chord line, like Guitar Pro
 - Chord diagrams (name, muted/open markers, auto base fret) above any column
 - 4 measures per system, justified
-- Single notes, chords/dyads, hammer-ons, pull-offs, slides, arpeggios, ties, vibrato, bends, harmonics, ghost and dead notes
+- Single notes, chords/dyads, hammer-ons, pull-offs, slides, quick slides (pluck once and glide to a target fret), arpeggios, ties, vibrato, bends, harmonics, ghost and dead notes
+- Mixed beamed rhythms (e.g. an eighth followed by two sixteenths) draw the short secondary beam only over the shorter notes
 - Click a cell to place the cursor and type frets on the keyboard; the text tab stays in sync with the score
 - Drag on the score to select columns or chord grids (click a chord grid to select it), then copy and paste them at another cursor position; `Delete` removes the selection
 - The column currently playing is highlighted on the score during preview
@@ -55,6 +56,7 @@ The repo ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
 | `h` `p` `t` | Hammer-on / pull-off / tie (to the next note on the same string) |
 | `/` `\` | Slide up / down |
 | `b` `v` `*` | Bend / vibrato / natural harmonic |
+| `g` | Quick slide: press `g` (or click **sl Quick slide**) to open the dropdown, then type the target fret; clear it to remove |
 | `a` | Arpeggio (rolled chord, wavy arrow left of the column) |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo; the **Clear** button resets the score to empty |
 
@@ -83,7 +85,7 @@ chords:
 - `1-0+2-1+3-0` is a chord in a single column
 - Duration prefixes: `w` whole, `h` half, `q` quarter, `e` eighth, `s` sixteenth, `t` thirty-second; add `.` for dotted; omit to keep the previous value
 - `r` rest
-- Suffixes: `h` hammer, `p` pull, `/` `\` slides, `t` tie, `~` vibrato, `b` bend, `*` natural harmonic, `<N>` artificial harmonic node
+- Suffixes: `h` hammer, `p` pull, `/` `\` slides, `t` tie, `~` vibrato, `b` bend, `*` natural harmonic, `<N>` artificial harmonic node, `slN` quick slide (pluck the fret once, then quickly slide to target fret `N` on the same string, e.g. `s:4-4sl6` shows `4/6`)
 - A trailing `^` rolls the chord upwards (arpeggio), e.g. `q:1-0+2-1+3-0^`; the score draws a wavy up-arrow left of the chord
 - `1-x` dead note, `1-(5)` ghost note
 - `capo: 2` and `key: C` print the capo fret and key in the header

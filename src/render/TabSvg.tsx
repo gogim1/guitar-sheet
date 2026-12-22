@@ -35,9 +35,15 @@ interface TabSvgProps {
 
 function noteLabel(n: Note): string {
   if (n.fret === 'x') return 'x';
-  if (typeof n.tech?.harmonic === 'number') return `${n.fret}<${n.tech.harmonic}>`;
-  if (n.tech?.ghost) return `(${n.fret})`;
-  return String(n.fret);
+  let label: string;
+  if (typeof n.tech?.harmonic === 'number') label = `${n.fret}<${n.tech.harmonic}>`;
+  else if (n.tech?.ghost) label = `(${n.fret})`;
+  else label = String(n.fret);
+  const target = n.tech?.slideTo;
+  if (typeof target === 'number' && typeof n.fret === 'number' && target !== n.fret) {
+    return `${label}${target > n.fret ? '/' : '\\'}${target}`;
+  }
+  return label;
 }
 
 function labelWidth(label: string): number {
@@ -47,6 +53,9 @@ function labelWidth(label: string): number {
 function noteY(stringNo: number, staffTop: number): number {
   return staffTop + (stringNo - 1) * LINE_GAP;
 }
+
+/** Vertical spacing between stacked beam levels. */
+const BEAM_GAP = 4.8;
 
 /** Stems + beams (Guitar Pro style TAB-only rhythm notation). */
 function RhythmLayer({ score, system }: { score: Score; system: SystemLayout }) {
@@ -59,6 +68,14 @@ function RhythmLayer({ score, system }: { score: Score; system: SystemLayout }) 
   for (const ml of system.measures) {
     const measure = score.measures[ml.index];
     if (!measure) continue;
+
+    const groups = stemGroups(measure, beatUnit);
+    // The primary beam is the outermost one, so every stem in a group reaches that level.
+    const stemEnd = new Map<number, number>();
+    for (const group of groups) {
+      const outerY = beamY + (group.beams - 1) * BEAM_GAP;
+      for (const ci of group.colIndices) stemEnd.set(ci, outerY);
+    }
 
     // Every column with notes gets a stem, so quarter and longer values still show rhythm.
     measure.columns.forEach((col, ci) => {
@@ -86,52 +103,90 @@ function RhythmLayer({ score, system }: { score: Score; system: SystemLayout }) 
           x1={cl.x}
           x2={cl.x}
           y1={noteY(lowest, system.y) + 7.5}
-          y2={beamY}
+          y2={stemEnd.get(ci) ?? beamY}
           stroke={INK}
           strokeWidth={1.1}
         />,
       );
     });
 
-    for (const group of stemGroups(measure, beatUnit)) {
-      const xs: number[] = [];
-      for (const ci of group.colIndices) {
+    for (const group of groups) {
+      const entries: { ci: number; x: number; beams: number }[] = [];
+      for (let k = 0; k < group.colIndices.length; k += 1) {
+        const ci = group.colIndices[k];
         const cl = ml.columns[ci];
         const col = measure.columns[ci];
         if (!cl || !col || col.notes.length === 0) continue;
         if (col.dotted) {
           nodes.push(<circle key={`dot-${ml.index}-${ci}`} cx={cl.x + 5} cy={beamY - 9} r={1.7} fill={INK} />);
         }
-        xs.push(cl.x);
+        entries.push({ ci, x: cl.x, beams: group.colBeams[k] ?? group.beams });
       }
-      if (xs.length === 0) continue;
-      if (xs.length > 1) {
-        for (let b = 0; b < group.beams; b += 1) {
-          nodes.push(
-            <line
-              key={`beam-${ml.index}-${group.colIndices[0]}-${b}`}
-              x1={xs[0]}
-              x2={xs[xs.length - 1] + 0.5}
-              y1={beamY + b * 4.8}
-              y2={beamY + b * 4.8}
-              stroke={INK}
-              strokeWidth={2.4}
-            />,
-          );
-        }
-      } else {
-        const x = xs[0];
-        for (let b = 0; b < group.beams; b += 1) {
+      if (entries.length === 0) continue;
+      const maxBeams = Math.max(...entries.map((entry) => entry.beams));
+      // Beams stack toward the staff: the full-width primary beam is outermost (lowest).
+      const levelY = (b: number) => beamY + (maxBeams - 1 - b) * BEAM_GAP;
+
+      if (entries.length === 1) {
+        const x = entries[0].x;
+        for (let b = 0; b < maxBeams; b += 1) {
+          const y = levelY(b);
           nodes.push(
             <path
-              key={`flag-${ml.index}-${group.colIndices[0]}-${b}`}
-              d={`M ${x} ${beamY + b * 4.8} q 9 3.4 8 12`}
+              key={`flag-${ml.index}-${entries[0].ci}-${b}`}
+              d={`M ${x} ${y} q 9 3.4 8 12`}
               fill="none"
               stroke={INK}
               strokeWidth={2.2}
               strokeLinecap="round"
             />,
           );
+        }
+        continue;
+      }
+
+      for (let b = 0; b < maxBeams; b += 1) {
+        const y = levelY(b);
+        // Only runs of columns that need this beam level get a beam there; mixed
+        // values like eighth + two sixteenths therefore get a short second beam.
+        let i = 0;
+        while (i < entries.length) {
+          if (entries[i].beams <= b) {
+            i += 1;
+            continue;
+          }
+          const start = i;
+          while (i + 1 < entries.length && entries[i + 1].beams > b) i += 1;
+          const end = i;
+          if (end > start) {
+            nodes.push(
+              <line
+                key={`beam-${ml.index}-${entries[start].ci}-${b}`}
+                x1={entries[start].x}
+                x2={entries[end].x + 0.5}
+                y1={y}
+                y2={y}
+                stroke={INK}
+                strokeWidth={2.4}
+              />,
+            );
+          } else {
+            // Partial beam pointing back toward the rest of the group.
+            const x = entries[start].x;
+            const dir = start > 0 ? -1 : 1;
+            nodes.push(
+              <line
+                key={`stub-${ml.index}-${entries[start].ci}-${b}`}
+                x1={x}
+                x2={x + dir * 8}
+                y1={y}
+                y2={y}
+                stroke={INK}
+                strokeWidth={2.4}
+              />,
+            );
+          }
+          i += 1;
         }
       }
     }

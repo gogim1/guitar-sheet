@@ -7,6 +7,8 @@ export interface NoteTech {
   vibrato?: boolean;
   bend?: boolean;
   harmonic?: number | 'natural';
+  /** Quick slide ornament: pluck `fret` once, then glide to this fret on the same string. */
+  slideTo?: number;
   dead?: boolean;
   ghost?: boolean;
   link?: LinkType;
