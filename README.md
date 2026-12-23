@@ -12,7 +12,7 @@ A static web app for writing and editing pure guitar tablature (Guitar Pro "TAB 
 - Single notes, chords/dyads, hammer-ons, pull-offs, slides, quick slides (pluck once and glide to a target fret), arpeggios, ties, vibrato, bends, harmonics, ghost and dead notes
 - Mixed beamed rhythms (e.g. an eighth followed by two sixteenths) draw the short secondary beam only over the shorter notes
 - Click a cell to place the cursor and type frets on the keyboard; the text tab stays in sync with the score
-- Drag on the score to select columns or chord grids (click a chord grid to select it), then copy and paste them at another cursor position; `Delete` removes the selection
+- Drag on the score to select columns or chord grids (click a chord grid to select it), then copy and paste them at another cursor position or over a selection to replace it; `Delete` removes the selection
 - The column currently playing is highlighted on the score during preview
 - Export PNG (2× resolution, white background, automatic height) with the DSL embedded in the PNG metadata
 - Autosave to localStorage, shareable URL, WebAudio preview
@@ -46,7 +46,7 @@ The repo ships with [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
 | Action | Description |
 | --- | --- |
 | Click the score | Place the cursor (and select a string) |
-| Drag on the score / click a chord grid, `Ctrl+C` / `Ctrl+V` | Select columns or chord grids (a click selects one chord grid), copy, then paste at the cursor; `Esc` clears the selection |
+| Drag on the score / click a chord grid, `Ctrl+C` / `Ctrl+V` | Select columns or chord grids (a click selects one chord grid), copy, then paste at the cursor or paste over a selection to replace it; `Esc` clears the selection |
 | `0-9` | Enter a fret; type two digits quickly for 10+ |
 | `←/→` | Move between columns, `↑/↓` change string |
 | `Enter` | Insert a column after the cursor |

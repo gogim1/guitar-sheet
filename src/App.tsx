@@ -277,14 +277,15 @@ export default function App() {
     showToast(message);
   }
 
-  /** Paste the copied block at the cursor; pasted columns are inserted before the cursor column. */
+  /** Paste the copied block; with a column selection, replace that selection instead of inserting. */
   function pasteSelected() {
     const clip = clipboardRef.current;
     if (!clip) return;
-    const result = pasteClipboard(scoreRef.current, clip, { m: cursor.m, c: cursor.c });
+    const result = pasteClipboard(scoreRef.current, clip, { m: cursor.m, c: cursor.c }, selection);
     if (!result) return;
     apply(result.score);
     setSelection(result.selection);
+    setCursor((prev) => ({ m: result.selection.from.m, c: result.selection.from.c, s: prev.s }));
     showToast(t.toast.pasted);
   }
 

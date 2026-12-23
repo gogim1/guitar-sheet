@@ -1,6 +1,7 @@
 import type {
   ChordDiagram,
   Column,
+  Measure,
   Note,
   Score,
   ScoreSelection,
@@ -15,8 +16,21 @@ export interface CopiedChord {
   frets: (number | 'x')[];
 }
 
+/** One source measure's slice of a copied column range, with chords relative to its first column. */
+export interface CopiedMeasure {
+  columns: Column[];
+  chords: CopiedChord[];
+}
+
 export type ScoreClipboard =
-  | { kind: 'columns'; columns: Column[]; chords: CopiedChord[] }
+  | {
+      kind: 'columns';
+      columns: Column[];
+      chords: CopiedChord[];
+      groups: CopiedMeasure[];
+      /** True when the copied range started and ended on measure boundaries. */
+      fullMeasures: boolean;
+    }
   | { kind: 'chords'; chords: CopiedChord[] };
 
 export interface PasteResult {
@@ -75,31 +89,49 @@ export function copySelection(score: Score, selection: ScoreSelection): ScoreCli
     };
   }
 
+  const lastMeasure = score.measures[b.m];
+  const lastCol = lastMeasure ? lastMeasure.columns.length - 1 : -1;
+  const fullMeasures = a.c === 0 && lastCol >= 0 && b.c === lastCol;
+
   const picked: Column[] = [];
+  const groups: CopiedMeasure[] = [];
   for (let mi = a.m; mi <= b.m; mi += 1) {
     const measure = score.measures[mi];
     if (!measure) continue;
     const first = mi === a.m ? Math.max(0, a.c) : 0;
     const last = mi === b.m ? Math.min(measure.columns.length - 1, b.c) : measure.columns.length - 1;
-    for (let ci = first; ci <= last; ci += 1) picked.push(cloneColumn(measure.columns[ci]));
+    const groupColumns: Column[] = [];
+    if (first <= last) {
+      for (let ci = first; ci <= last; ci += 1) groupColumns.push(cloneColumn(measure.columns[ci]));
+    }
+    if (groupColumns.length === 0 && !fullMeasures) continue;
+    const groupChords: CopiedChord[] = [];
+    for (const chord of measure.chords ?? []) {
+      if (chord.column >= first && chord.column <= last) {
+        groupChords.push({ offset: chord.column - first, name: chord.name, frets: [...chord.frets] });
+      }
+    }
+    groupChords.sort((x, y) => x.offset - y.offset);
+    groups.push({ columns: groupColumns, chords: groupChords });
+    picked.push(...groupColumns);
   }
   if (picked.length === 0) return null;
 
-  const startIndex = measureStart(score, a.m) + Math.max(0, a.c);
-  const endIndex = startIndex + picked.length;
   const chords: CopiedChord[] = [];
-  for (let mi = a.m; mi <= b.m; mi += 1) {
-    const measure = score.measures[mi];
-    if (!measure) continue;
-    const base = measureStart(score, mi);
-    for (const chord of measure.chords ?? []) {
-      const index = base + chord.column;
-      if (index >= startIndex && index < endIndex) {
-        chords.push({ offset: index - startIndex, name: chord.name, frets: [...chord.frets] });
-      }
+  let baseOffset = 0;
+  for (const group of groups) {
+    for (const chord of group.chords) {
+      chords.push({ offset: baseOffset + chord.offset, name: chord.name, frets: [...chord.frets] });
     }
+    baseOffset += group.columns.length;
   }
-  return { kind: 'columns', columns: picked, chords: chords.sort((x, y) => x.offset - y.offset) };
+  return {
+    kind: 'columns',
+    columns: picked,
+    chords: chords.sort((x, y) => x.offset - y.offset),
+    groups,
+    fullMeasures,
+  };
 }
 
 /** Delete every selected column (with its chords) or chord diagram; null when nothing was removed. */
@@ -148,12 +180,120 @@ export function deleteSelection(score: Score, selection: ScoreSelection): Score 
   return changed ? { ...score, measures } : null;
 }
 
-/** Paste a clipboard block at the cursor. Pasted columns are inserted before the cursor column. */
+function insertColumns(
+  score: Score,
+  measureIndex: number,
+  insertAtRaw: number,
+  blockColumns: Column[],
+  blockChords: CopiedChord[],
+): PasteResult | null {
+  const measure = score.measures[measureIndex];
+  if (!measure || blockColumns.length === 0) return null;
+  const measures = score.measures.slice();
+  const insertAt = Math.max(0, Math.min(insertAtRaw, measure.columns.length));
+  const inserted = blockColumns.map(cloneColumn);
+  const columns = [
+    ...measure.columns.slice(0, insertAt),
+    ...inserted,
+    ...measure.columns.slice(insertAt),
+  ];
+  const shifted: ChordDiagram[] = (measure.chords ?? []).map((chord) =>
+    chord.column >= insertAt ? { ...chord, column: chord.column + inserted.length } : chord,
+  );
+  const pastedChords: ChordDiagram[] = blockChords.map((copied) => ({
+    id: uid(),
+    name: copied.name,
+    frets: [...copied.frets],
+    column: Math.max(0, Math.min(columns.length - 1, insertAt + copied.offset)),
+  }));
+  const taken = new Set(pastedChords.map((chord) => chord.column));
+  const chords = shifted.filter((chord) => !taken.has(chord.column)).concat(pastedChords);
+  chords.sort((x, y) => x.column - y.column);
+  const next = { ...measure, columns };
+  if (chords.length > 0) next.chords = chords;
+  else delete next.chords;
+  measures[measureIndex] = next;
+  return {
+    score: { ...score, measures },
+    selection: {
+      kind: 'columns',
+      from: { m: measureIndex, c: insertAt },
+      to: { m: measureIndex, c: insertAt + inserted.length - 1 },
+    },
+  };
+}
+
+function coversFullMeasures(score: Score, a: SelectionPoint, b: SelectionPoint): boolean {
+  if (a.c !== 0 || a.m > b.m) return false;
+  const last = score.measures[b.m];
+  if (!last) return false;
+  return last.columns.length > 0 && b.c === last.columns.length - 1;
+}
+
+function measureFromCopied(group: CopiedMeasure): Measure {
+  const columns = group.columns.map(cloneColumn);
+  const measure: Measure = { id: uid(), columns };
+  if (columns.length > 0 && group.chords.length > 0) {
+    const lastCol = columns.length - 1;
+    measure.chords = group.chords
+      .map((copied) => ({
+        id: uid(),
+        name: copied.name,
+        frets: [...copied.frets],
+        column: Math.max(0, Math.min(lastCol, copied.offset)),
+      }))
+      .sort((x, y) => x.column - y.column);
+  }
+  return measure;
+}
+
+function replaceColumns(
+  score: Score,
+  clip: Extract<ScoreClipboard, { kind: 'columns' }>,
+  selection: ScoreSelection,
+): PasteResult | null {
+  const [a, b] = ordered(selection);
+  if (clip.fullMeasures && coversFullMeasures(score, a, b)) {
+    if (clip.groups.length === 0) return null;
+    const replacement = clip.groups.map(measureFromCopied);
+    const measures = [
+      ...score.measures.slice(0, a.m),
+      ...replacement,
+      ...score.measures.slice(b.m + 1),
+    ];
+    const last = replacement[replacement.length - 1];
+    return {
+      score: { ...score, measures },
+      selection: {
+        kind: 'columns',
+        from: { m: a.m, c: 0 },
+        to: { m: a.m + replacement.length - 1, c: Math.max(0, last.columns.length - 1) },
+      },
+    };
+  }
+
+  const cut = deleteSelection(score, selection);
+  if (!cut) return null;
+  const measure = cut.measures[a.m];
+  if (!measure) return null;
+  const insertAt = Math.max(0, Math.min(a.c, measure.columns.length));
+  return insertColumns(cut, a.m, insertAt, clip.columns, clip.chords);
+}
+
+/**
+ * Paste a clipboard block. With a column selection, the copied columns replace the selected
+ * columns (or whole measures when both ranges align to measure boundaries); otherwise paste
+ * inserts before the cursor column.
+ */
 export function pasteClipboard(
   score: Score,
   clip: ScoreClipboard,
   at: SelectionPoint,
+  selection: ScoreSelection | null = null,
 ): PasteResult | null {
+  if (clip.kind === 'columns' && selection?.kind === 'columns') {
+    return replaceColumns(score, clip, selection);
+  }
   const measure = score.measures[at.m];
   if (!measure) return null;
   const measures = score.measures.slice();
@@ -186,33 +326,5 @@ export function pasteClipboard(
     };
   }
 
-  if (clip.columns.length === 0) return null;
-  const insertAt = Math.max(0, Math.min(at.c, measure.columns.length));
-  const inserted = clip.columns.map(cloneColumn);
-  const columns = [
-    ...measure.columns.slice(0, insertAt),
-    ...inserted,
-    ...measure.columns.slice(insertAt),
-  ];
-  const shifted: ChordDiagram[] = (measure.chords ?? []).map((chord) =>
-    chord.column >= insertAt ? { ...chord, column: chord.column + inserted.length } : chord,
-  );
-  const pastedChords: ChordDiagram[] = clip.chords.map((copied) => ({
-    id: uid(),
-    name: copied.name,
-    frets: [...copied.frets],
-    column: Math.max(0, Math.min(columns.length - 1, insertAt + copied.offset)),
-  }));
-  const taken = new Set(pastedChords.map((chord) => chord.column));
-  const chords = shifted.filter((chord) => !taken.has(chord.column)).concat(pastedChords);
-  chords.sort((x, y) => x.column - y.column);
-  measures[at.m] = { ...measure, columns, ...(chords.length > 0 ? { chords } : {}) };
-  return {
-    score: { ...score, measures },
-    selection: {
-      kind: 'columns',
-      from: { m: at.m, c: insertAt },
-      to: { m: at.m, c: insertAt + inserted.length - 1 },
-    },
-  };
+  return insertColumns(score, at.m, at.c, clip.columns, clip.chords);
 }
